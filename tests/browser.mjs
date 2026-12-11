@@ -96,7 +96,7 @@ for (const [label, width, height] of [
   await page.getByRole('button', { name: '1ページのテキストネーム' }).waitFor();
   ok(/\/episodes\//.test(page.url()), '話を追加すると、その話の画面が開く');
   await page.getByRole('button', { name: '1ページのテキストネーム' }).click();
-  for (const [ai, text] of [['ChatGPT', '1コマ目：教室。DAOちゃん「今日こそ言うんだ…！」'], ['Claude', '1コマ目：廊下。DAOちゃんは拳を握る（セリフなし）']]) {
+  for (const [ai, text] of [['ChatGPT', '1コマ目：教室。パペットマン「今日こそ言うんだ…！」'], ['Claude', '1コマ目：廊下。パペットマンは拳を握る（セリフなし）']]) {
     await page.getByRole('button', { name: ai === 'ChatGPT' ? '＋ AIの案を追加' : '＋ 他のAIの案を追加' }).click();
     await page.getByRole('radio', { name: ai, exact: true }).click();
     await page.locator('.modal textarea').first().fill(text);
@@ -121,7 +121,7 @@ for (const [label, width, height] of [
   await page.locator('section.official').getByText('第2版').waitFor();
   ok((await page.locator('section.official').getByText('1コマ目：廊下').count()) === 1, '採用した案が正式版になる');
   await page.getByRole('button', { name: '✏️ 手直し' }).click();
-  await page.getByLabel('正式版の本文').fill('1コマ目：廊下。DAOちゃんは拳を握る（手直し済み）');
+  await page.getByLabel('正式版の本文').fill('1コマ目：廊下。パペットマンは拳を握る（手直し済み）');
   await page.getByText('✓ 保存済み').first().waitFor();
   await page.waitForTimeout(1500);
   await page.getByRole('button', { name: '完了' }).click();
@@ -143,7 +143,7 @@ for (const [label, width, height] of [
   await page.getByRole('button', { name: '＋ AIの案を追加' }).click();
   await page.getByRole('radio', { name: 'その他' }).click();
   await page.getByLabel('AIの名前').fill('ChatGPT Image');
-  await page.locator('.modal textarea').first().fill('白黒マンガ、窓際のDAOちゃんが拳を握る、正面アップ');
+  await page.locator('.modal textarea').first().fill('白黒マンガ、窓際のパペットマンが拳を握る、正面アップ');
   await page.locator('input[type=file]').setInputFiles({ name: 'p1.png', mimeType: 'image/png', buffer: PNG });
   await page.getByRole('button', { name: '追加する' }).click();
   await page.locator('section.prop img').waitFor();
@@ -276,7 +276,7 @@ for (const [label, width, height] of [
   ok((await page.getByText('1コマ目：教室').count()) === 0, '通して読む：採用案だけ表示');
   await page.locator('.read-img img').waitFor();
   ok((await page.locator('.read-img img').count()) === 1, '通して読む：採用した画像ネームを表示');
-  ok((await page.getByText('DAOちゃんが拳を握る、正面アップ').count()) === 1, '通して読む：画像ネームのプロンプトを表示');
+  ok((await page.getByText('パペットマンが拳を握る、正面アップ').count()) === 1, '通して読む：画像ネームのプロンプトを表示');
   await noOverflow(page, '通して読む');
   await page.screenshot({ path: `${OUT}/${tag}-8-read.png`, fullPage: true });
   // 章を作って、話を章に入れる

@@ -211,7 +211,7 @@ export function SynopsisEditor({ ep, onClose, onSaved }: { ep: Episode; onClose:
     <Modal title={`第${ep.number}話のあらすじ`} onClose={onClose}>
       <label className="field">
         <span className="field-label">ひとことあらすじ（2〜3行）</span>
-        <textarea className="input textarea" rows={4} value={text} placeholder="例：投稿が燃え広がる。トゲルが初登場。DAOちゃんが師匠に画面を見せる。" onChange={(e) => setText(e.target.value)} />
+        <textarea className="input textarea" rows={4} value={text} placeholder="例：わたしが、見ているだけの毎日から一歩ふみ出す。" onChange={(e) => setText(e.target.value)} />
         <span className="muted small">「物語の流れ」に並ぶ文です。長いストーリー本文とは別に、短く書きます。{text.trim().length > 120 && `（いま${text.trim().length}字。短い方が一目で読めます）`}</span>
       </label>
       <label className="check">
