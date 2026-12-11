@@ -31,9 +31,9 @@ AI（ChatGPT・Claude など）といっしょにマンガを作るための、3
 
 | アプリ | URL |
 |---|---|
-| CHARACTER BASE | https://cb-lite.heychuhbj.workers.dev |
-| MANGA MASTER BASE | https://mmb-lite.heychuhbj.workers.dev |
-| MANGA BLOCKING | https://mblocking-lite.heychuhbj.workers.dev |
+| CHARACTER BASE | https://character-base-app.heychuhbj.workers.dev |
+| MANGA MASTER BASE | https://manga-master-base-app.heychuhbj.workers.dev |
+| MANGA BLOCKING | https://manga-blocking-app.heychuhbj.workers.dev |
 
 - 開いたら、iPhone では共有ボタン →「ホーム画面に追加」で、アプリのように使えます
 - 作品は、その端末の中にだけ保存されます。配布元のサーバーには届きません
