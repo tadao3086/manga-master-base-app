@@ -14,6 +14,7 @@ import { Card, Confirm, Modal, PagePicker, fmtDate, toast, useAsync } from '../c
 import { DraftError, checkDraft, draftToNameToolFile } from '../lib/nameDraft';
 import { saveFile } from '../lib/saveFile';
 import { linkStatus, sendToBlocking } from '../db/blockingLink';
+import { LITE } from '../lib/mode';
 
 const KIND_NAME: Record<InboxKind, string> = { ...KIND_LABEL, other: 'メモ・議論（資料）', namedraft: '画像ネームの下書き（1話分）' };
 type Tab = 'pending' | 'filed' | 'archived' | 'dismissed';
@@ -282,7 +283,7 @@ export default function Inbox() {
               <button className="btn small" onClick={() => setViewing(it)}>
                 全文を読む
               </button>
-              {isDraft && (
+              {isDraft && !LITE && (
                 <button
                   className={draftOk ? 'btn small adopt' : 'btn small'}
                   disabled={!draftOk || sending === it.id}

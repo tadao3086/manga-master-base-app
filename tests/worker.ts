@@ -33,12 +33,24 @@ console.log('ログイン（Worker）テスト');
 await t('Worker のファイルは関数以外を export しない（Cloudflare で起動しなくなるため）', async () => {
   for (const [k, v] of Object.entries(mod)) if (k !== 'default') assert.equal(typeof v, 'function', k);
 });
-await t('パスワード未登録なら、画面は開けない（安全側）', async () => {
-  const r = await worker.fetch(new Request(`${B}/`, { headers: html }), { ASSETS });
-  assert.equal(r.status, 503);
-  assert.match(await r.text(), /まだ決まっていません/);
-  const a = await worker.fetch(new Request(`${B}/api/session`), { ASSETS });
-  assert.equal(a.status, 401);
+await t('パスワードなし＝手軽コース：ログインなしで画面は開くが、サーバーの機能はすべて閉じている', async () => {
+  const db = fakeD1();
+  const lite = { ASSETS, AI_DB: db };
+  assert.equal((await (await worker.fetch(new Request(`${B}/api/mode`), lite)).json()).mode, 'lite');
+  assert.equal((await worker.fetch(new Request(`${B}/`, { headers: html }), lite)).status, 200, '画面は開く');
+  assert.equal((await worker.fetch(new Request(`${B}/login`, { headers: html }), lite)).status, 303, 'ログイン画面は出さない');
+  assert.equal((await worker.fetch(new Request(`${B}/api/session`), lite)).status, 200);
+  const ai = await (await worker.fetch(new Request(`${B}/api/ai/status`), lite)).json();
+  assert.equal(ai.ready, false);
+  const link = await (await worker.fetch(new Request(`${B}/api/link/status`), lite)).json();
+  assert.equal(link.ready, false);
+  // 書き込み・受け渡し・AIの入口は、すべて閉じている
+  for (const [path, method] of [['/api/link/codes', 'POST'], ['/api/ai/tokens', 'POST'], ['/api/link/device/send', 'POST'], ['/mcp/x', 'POST'], ['/link/v1/hello', 'GET'], ['/link/v1/cb/items', 'POST']] as const)
+    assert.equal((await worker.fetch(new Request(`${B}${path}`, { method, headers: { 'X-MMB-Req': '1', 'Content-Type': 'application/json' }, body: method === 'POST' ? '{}' : undefined }), lite)).status, 404, path);
+  // サーバーの表は作られない（何も置かれない）
+  assert.equal((db.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as unknown[]).length, 0);
+  // パスワードを決めると、しっかりコース
+  assert.equal((await (await worker.fetch(new Request(`${B}/api/mode`), { ASSETS, APP_PASSWORD: PW })).json()).mode, 'full');
 });
 await t('ログインしていないと、画面はログインへ、ファイル・APIは401', async () => {
   const r = await worker.fetch(new Request(`${B}/works`, { headers: html }), env);

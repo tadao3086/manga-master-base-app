@@ -4,6 +4,7 @@ import App from './App';
 import { CrashGuard } from './components/CrashScreen';
 import { startUpdateWatcher } from './lib/update';
 import { checkSession } from './lib/session';
+import { refreshMode } from './lib/mode';
 import { ensureOfficialFromAdopted } from './db/official';
 import { migrateStoredImages } from './db/imageMigrate';
 import { installSelectBridge } from './lib/selectBridge';
@@ -28,6 +29,7 @@ ensureOfficialFromAdopted().catch(() => {});
 // 0.27.0：前の形式（Blob）で保存した案の画像を、元のデータに移し替える（iPhone で画像が「?」になる対策。何度呼んでも同じ）
 migrateStoredImages().catch(() => {});
 if (!import.meta.env.DEV) {
+  refreshMode();
   checkSession();
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkSession());
 }

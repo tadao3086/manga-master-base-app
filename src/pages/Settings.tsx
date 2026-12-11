@@ -10,6 +10,7 @@ import { CharacterBaseCard } from './CharacterBase';
 import { addSampleWorks, hasSampleWorks, removeSampleWorks } from '../lib/sampleWorks';
 import BackupCard from './BackupCard';
 import { logout } from '../lib/session';
+import { LITE } from '../lib/mode';
 
 declare const __APP_VERSION__: string;
 declare const __BUILD_ID__: string;
@@ -119,37 +120,55 @@ export default function Settings() {
         )}
       </Card>
 
-      <Card title="ログイン">
-        <p className="muted small">
-          この端末は30日間ログインしたままになります。ログアウトしても、この端末に保存した作品・案は消えません。パスワードを変えると、すべての端末のログインが切れます（Cloudflare の Secret「APP_PASSWORD」を変更）。
-        </p>
-        <button className="btn" onClick={() => setAskLogout(true)}>
-          ログアウト
-        </button>
-      </Card>
+      {LITE && (
+        <Card title="手軽コースで使っています">
+          <p className="muted small">
+            ログインなしで使える手軽コースです。作品はこの端末の中にだけ保存され、サーバーには何も送りません。アプリどうしの受け渡し・ほかの端末への移動は、ファイル（バックアップのZIPなど）で行います。
+          </p>
+          <p className="muted small">
+            AIとの直接連携・MANGA BLOCKING / CHARACTER BASE との受け渡し箱・iPhone ⇄ PC の「送る・受け取る」は、自分専用のアプリを作る「しっかりコース」で使えます。手軽コースの作品は、バックアップのZIPでしっかりコースへ運べます。
+          </p>
+        </Card>
+      )}
+      {!LITE && (
+        <Card title="ログイン">
+          <p className="muted small">
+            この端末は30日間ログインしたままになります。ログアウトしても、この端末に保存した作品・案は消えません。パスワードを変えると、すべての端末のログインが切れます（Cloudflare の Secret「APP_PASSWORD」を変更）。
+          </p>
+          <button className="btn" onClick={() => setAskLogout(true)}>
+            ログアウト
+          </button>
+        </Card>
+      )}
 
-      <Card title="AIとの直接連携">
-        <p className="muted small">Claude などのAIが、許可した作品を直接読んで、案を受信箱に出せるようにします（読むことと案を出すことだけ。採用・削除はできません）。</p>
-        <button className="btn" onClick={() => navigate('/ai')}>
-          AIとの直接連携を開く
-        </button>
-      </Card>
+      {!LITE && (
+        <Card title="AIとの直接連携">
+          <p className="muted small">Claude などのAIが、許可した作品を直接読んで、案を受信箱に出せるようにします（読むことと案を出すことだけ。採用・削除はできません）。</p>
+          <button className="btn" onClick={() => navigate('/ai')}>
+            AIとの直接連携を開く
+          </button>
+        </Card>
+      )}
 
-      <Card title="MANGA BLOCKINGとの連携">
-        <p className="muted small">連携コードを1回貼るだけで、画像ネームの下書きと仕上がりを、ファイルを保存せずにやり取りできます。</p>
-        <button className="btn" onClick={() => navigate('/blocking')}>
-          MANGA BLOCKINGとの連携を開く
-        </button>
-      </Card>
+      {!LITE && (
+        <Card title="MANGA BLOCKINGとの連携">
+          <p className="muted small">連携コードを1回貼るだけで、画像ネームの下書きと仕上がりを、ファイルを保存せずにやり取りできます。</p>
+          <button className="btn" onClick={() => navigate('/blocking')}>
+            MANGA BLOCKINGとの連携を開く
+          </button>
+        </Card>
+      )}
 
-      <CbLinkCard />
+      {!LITE && <CbLinkCard />}
 
-      <Card title="ほかの端末との送り・受け取り">
-        <p className="muted small">作品はこの端末の中だけに保存されています。iPhone と Mac など、もう一方の端末へ作品を送ったり、届いた作品を受け取ったりできます（届いたものは7日で消えます）。</p>
-        <button className="btn" onClick={() => navigate('/devices')}>
-          送り・受け取りを開く
-        </button>
-      </Card>
+      {!LITE && (
+        <Card title="ほかの端末との送り・受け取り">
+          <p className="muted small">作品はこの端末の中だけに保存されています。iPhone と Mac など、もう一方の端末へ作品を送ったり、届いた作品を受け取ったりできます（届いたものは7日で消えます）。</p>
+          <button className="btn" onClick={() => navigate('/devices')}>
+            送り・受け取りを開く
+          </button>
+        </Card>
+      )}
 
       <Card title="共通の制作ルール">
         <p className="muted small">全作品のAIへの依頼に入れるルールです。無くても使えます。作品ごとのルールは、作品の画面の「制作ルール」から。</p>

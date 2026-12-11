@@ -21,6 +21,7 @@ import { StoryFlowPage } from './pages/StoryFlow';
 import { useEffect, useState } from 'react';
 import { listInbox, needsAction } from './db/inbox';
 import { aiStatus } from './db/aiLink';
+import { LITE } from './lib/mode';
 
 const NAV: { path: string; label: string; icon: string; match: Route['name'][] }[] = [
   { path: '/', label: 'ホーム', icon: '⌂', match: ['home'] },
@@ -143,11 +144,11 @@ function Page({ route }: { route: Route }) {
     case 'settings':
       return <Settings />;
     case 'ai':
-      return <AiLinkPage />;
+      return LITE ? <Settings /> : <AiLinkPage />;
     case 'blocking':
-      return <BlockingLinkPage />;
+      return LITE ? <Settings /> : <BlockingLinkPage />;
     case 'devices':
-      return <DeviceTransferPage />;
+      return LITE ? <Settings /> : <DeviceTransferPage />;
     case 'characters':
       return <CharactersPage />;
     case 'foreshadows':

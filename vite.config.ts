@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { writeFileSync, mkdirSync } from 'node:fs';
 
 // 版の番号。変更したら必ず上げる（/version.json と画面の設定に出る）
-const APP_VERSION = '0.46.0';
+const APP_VERSION = '0.47.0';
 const BUILD_ID = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
 
 export default defineConfig({

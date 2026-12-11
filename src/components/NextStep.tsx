@@ -3,6 +3,7 @@
 // ・「次にやること」は、まだ正式版（採用）がない最初の所
 import { useState } from 'react';
 import { aiFreshness, shareWork } from '../db/aiLink';
+import { LITE } from '../lib/mode';
 import { listInbox } from '../db/inbox';
 import { summarize } from '../db/manga';
 import type { Episode, Proposal } from '../db/types';
@@ -219,7 +220,7 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
       : [
           ...prep,
           { title: 'Claudeに下書きを頼む', desc: `頼む文：${ask}`, done: drafts.length > 0 || imported, btn: ask ? { label: '頼む文をコピー', run: () => copy(ask) } : undefined },
-          { title: '届いた下書きをファイルに保存', desc: '受信箱の「画像ネームの下書き」で「ファイルで保存」を押します（設定でMANGA BLOCKINGとつなぐと、保存なしで送れます）。', done: sentOn, btn: { label: '受信箱の下書きを開く ›', run: () => navigate('/inbox') } },
+          { title: '届いた下書きをファイルに保存', desc: '受信箱の「画像ネームの下書き」で「ファイルで保存」を押します' + (LITE ? '。' : '（設定でMANGA BLOCKINGとつなぐと、保存なしで送れます）。') + '', done: sentOn, btn: { label: '受信箱の下書きを開く ›', run: () => navigate('/inbox') } },
           { title: 'MANGA BLOCKINGで読み込んで仕上げる', desc: 'ホーム画面の「M.BLOCKING」を開き、「読み込み」で保存したファイルを選んで、コマ・人型・吹き出しを動かします。', done: imported ? true : null },
           { title: 'MANGA BLOCKINGで書き出す', desc: '「書き出し」→「MANGA MASTER BASE へ送るファイルを作る」で保存します。', done: imported ? true : null },
           { title: 'ここで取り込む', desc: `各ページに「検討中」として入ります。${next.page}ページ目の画像ネームは、まだ入っていません。`, done: imported, btn: onImport ? { label: '📥 画像ネームを取り込む', run: onImport } : undefined },

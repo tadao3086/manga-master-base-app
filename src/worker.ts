@@ -131,6 +131,23 @@ export default {
     const pw = env.APP_PASSWORD ?? '';
     const secure = url.protocol === 'https:' ? '; Secure' : '';
 
+    // 今の動き方：パスワードを決めていれば「しっかりコース」（ログイン・サーバー機能あり）、決めていなければ「手軽コース」
+    if (path === '/api/mode') return json({ ok: true, mode: pw ? 'full' : 'lite' });
+
+    // ---- 手軽コース（パスワードなし）：ログインなしで、作品は端末の中だけ。サーバーに置くもの・受け取るものは一切ない ----
+    if (!pw) {
+      if (path === '/login' || path === '/api/login') return withHeaders(Response.redirect(new URL('/', url).toString(), 303));
+      if (path === '/api/session') return json({ ok: true, mode: 'lite' });
+      // 受け渡し箱・AIとの直接連携は使わない（画面には「準備できていない」と伝えて、何も出さない）
+      if (path === '/api/ai/status') return json({ ok: true, ready: false, bundles: [], tokens: [], inbox: 0 });
+      if (path === '/api/link/status') return json({ ready: false, keepDays: 7, codes: [], waiting: [], arrived: [] });
+      if (path.startsWith('/api/') || path === '/mcp' || path.startsWith('/mcp/') || path.startsWith('/link/') || path.startsWith('/.well-known/oauth'))
+        return json({ ok: false, error: '手軽コースでは使えません（サーバーの機能は、しっかりコースだけです）。' }, 404);
+      const res = await env.ASSETS.fetch(req);
+      const isHtml = (res.headers.get('Content-Type') ?? '').includes('text/html');
+      return withHeaders(res, isHtml ? { [APP_MARK]: '1', 'Cache-Control': 'no-cache' } : {});
+    }
+
     if (path === '/api/login' && req.method === 'POST') {
       const form = await req.formData().catch(() => null);
       const next = safeNext((form?.get('next') as string | null) ?? null);
@@ -186,8 +203,8 @@ export default {
     // 連携コード（貼る文）をブラウザで開いてしまったときの案内。コードの正誤はここでは確かめない
     if (/^\/link\/mmbl_[\w-]{20,100}$/.test(path)) return linkNotice();
 
-    // ここから先はログインが必要。パスワード未登録なら開けない（安全側に倒す）
-    const authed = !!pw && (await verifyToken(pw, getCookie(req, COOKIE)));
+    // ここから先はログインが必要
+    const authed = (await verifyToken(pw, getCookie(req, COOKIE)));
     if (path === '/api/session') return authed ? json({ ok: true }) : json({ ok: false }, 401);
     if (!authed) {
       const accept = req.headers.get('Accept') ?? '';
