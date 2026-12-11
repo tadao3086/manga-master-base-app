@@ -101,7 +101,7 @@ export default function Home() {
               onClick={async () => {
                 try {
                   await addSampleWorks();
-                  toast('サンプル作品を2つ入れました（設定からまとめて消せます）');
+                  toast('サンプル作品「作る側へ」を入れました（設定からまとめて消せます）');
                   reload();
                 } catch (e) {
                   toast('入れられませんでした：' + (e as Error).message, 'error');

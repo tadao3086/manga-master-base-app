@@ -1795,23 +1795,26 @@ await t('マンガづくりの流れ：MANGA BLOCKING と同じ5段で、この�
   assert.equal(FLOW_STEPS[3].home, null);
 });
 
-await t('サンプル作品：2つ入れると、ストーリーとテキストネームが正式版になり、まとめて消すと自分の作品は残る', async () => {
+await t('サンプル作品「作る側へ」：ストーリー・テキストネーム・画像ネーム・完成原稿が正式版になり、まとめて消すと自分の作品は残る', async () => {
   const { addSampleWorks, removeSampleWorks, hasSampleWorks, SAMPLE_WORKS } = await import('../src/lib/sampleWorks');
   const { listWorks } = await import('../src/db/repo');
   const { listEpisodes, listProposals } = await import('../src/db/manga');
   const { getOfficial } = await import('../src/db/official');
+  const { readFileSync } = await import('node:fs');
+  const load = async (src: string) => new Blob([readFileSync('public' + src)], { type: src.endsWith('.png') ? 'image/png' : 'image/jpeg' });
   const mine = await (await import('../src/db/repo')).createWork('自分の作品（テスト）');
-  assert.equal(await addSampleWorks(), 2);
-  assert.equal(await addSampleWorks(), 0, '二重には入れない');
+  assert.equal(await addSampleWorks(load), 1);
+  assert.equal(await addSampleWorks(load), 0, '二重には入れない');
   const samples = (await listWorks()).filter((w) => w.isSample);
-  assert.deepEqual(samples.map((w) => w.title).sort(), SAMPLE_WORKS.map((s) => s.title).sort());
-  const a = samples.find((w) => w.title.startsWith('空とぶ'))!;
-  const [ep] = await listEpisodes(a.id);
-  assert.equal(ep.pageCount, 4);
-  assert.ok((await getOfficial(ep.id, 'story', null)).current?.content.includes('ソラ'));
-  assert.ok((await getOfficial(ep.id, 'textname', 4)).current?.content.includes('道を知ってるやつが速い'));
-  assert.equal((await listProposals(ep.id)).filter((p) => p.status === 'adopted').length, 5);
-  assert.equal(await removeSampleWorks(), 2);
+  assert.deepEqual(samples.map((w) => w.title), SAMPLE_WORKS.map((s) => s.title));
+  const [ep] = await listEpisodes(samples[0].id);
+  assert.equal(ep.pageCount, 1);
+  assert.ok((await getOfficial(ep.id, 'story', null)).current?.content.includes('わたし'));
+  assert.ok((await getOfficial(ep.id, 'textname', 1)).current?.content.includes('作る側に行く'));
+  const adopted = (await listProposals(ep.id)).filter((p) => p.status === 'adopted');
+  assert.deepEqual(adopted.map((p) => p.kind).sort(), ['finalart', 'imagename', 'story', 'textname']);
+  assert.ok(adopted.find((p) => p.kind === 'finalart')?.image, '完成原稿の絵が入る');
+  assert.equal(await removeSampleWorks(), 1);
   assert.equal(await hasSampleWorks(), false);
   assert.equal((await listProposals(ep.id)).length, 0, '案も消える');
   assert.ok((await listWorks()).some((w) => w.id === mine.id), '自分の作品は残る');

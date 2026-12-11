@@ -222,7 +222,7 @@ function SampleCard() {
   return (
     <Card title="サンプル作品">
       <p className="muted small">
-        3アプリ共通のサンプル「空とぶ配達便」（4ページ）と「てんてこ舞い」（1ページ）です。ストーリーとテキストネームが正式版として入ります。CHARACTER BASE・MANGA BLOCKING のサンプルと同じキャラ・同じお話です。
+        3アプリ共通のサンプル「作る側へ」（1ページ・4コマ）です。ストーリー・テキストネーム・画像ネーム・完成原稿が正式版として入り、マンガができるまでの流れをたどれます。CHARACTER BASE・MANGA BLOCKING のサンプルと同じキャラ・同じお話です。
       </p>
       {has.data ? (
         <button className="btn wide" disabled={busy} onClick={() => setAsk(true)}>
@@ -236,7 +236,7 @@ function SampleCard() {
             setBusy(true);
             try {
               await addSampleWorks();
-              toast('サンプル作品を2つ入れました');
+              toast('サンプル作品「作る側へ」を入れました');
               has.reload();
             } catch (e) {
               toast('入れられませんでした：' + (e as Error).message, 'error');
