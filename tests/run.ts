@@ -1795,6 +1795,17 @@ await t('マンガづくりの流れ：MANGA BLOCKING と同じ5段で、この�
   assert.equal(FLOW_STEPS[3].home, null);
 });
 
+await t('最初から入っているキャラ：CHARACTER BASE を読み込む前でも、パペットマン2人を選べる', async () => {
+  const { latestSnapshot, listSnapshots } = await import('../src/db/charbase');
+  const { BUILTIN_SNAPSHOT_ID, PUPPETS } = await import('../src/lib/puppets');
+  if ((await listSnapshots()).some((x) => x.kind === 'full')) return; // 読み込み済みのテストのあとは対象外
+  const s = await latestSnapshot();
+  assert.equal(s?.id, BUILTIN_SNAPSHOT_ID);
+  assert.deepEqual(s?.characters.map((c) => c.name), ['パペットマン', 'パペットマン（女の子Ver.）']);
+  assert.ok(s?.settings.some((x) => x.characterId === 'puppetman' && x.fieldKey === 'mustNot'));
+  assert.equal(PUPPETS[0].id, 'puppetman', 'CHARACTER BASE と同じID');
+});
+
 await t('サンプル作品「作る側へ」：ストーリー・テキストネーム・画像ネーム・完成原稿が正式版になり、まとめて消すと自分の作品は残る', async () => {
   const { addSampleWorks, removeSampleWorks, hasSampleWorks, SAMPLE_WORKS } = await import('../src/lib/sampleWorks');
   const { listWorks } = await import('../src/db/repo');

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { CbImportError, deleteSnapshot, latestSnapshot, listSnapshots, parseCharacterBaseText, parseCharacterBaseZip, saveSnapshot, type CbSnapshot } from '../db/charbase';
 import { navigate } from '../lib/router';
+import { BUILTIN_SNAPSHOT_ID } from '../lib/puppets';
 import { Card, Confirm, fmtDate, toast, useAsync } from '../components/ui';
 
 /** 設定画面に置く「CHARACTER BASE 連携」カード */
@@ -200,9 +201,15 @@ export default function CharactersPage() {
   const deletedCount = data.characters.filter((c) => c.deletedAt).length;
   return (
     <div className="stack">
-      <p className="muted small">
-        CHARACTER BASE の {fmtDate(data.exportedAt)} 時点の写しです（読み取り専用）。キャラの設定を変えるときは CHARACTER BASE で行い、もう一度「キャラをコピー」して貼り付け直してください（設定 → CHARACTER BASE 連携）。
-      </p>
+      {data.id === BUILTIN_SNAPSHOT_ID ? (
+        <p className="muted small">
+          最初から入っているキャラ「パペットマン」です（顔を描かない、どんな話にも使える役者キャラ）。設定画は CHARACTER BASE に入っています。自分のキャラを使うときは、CHARACTER BASE でキャラをコピーして貼り付けてください（設定 → CHARACTER BASE 連携）。
+        </p>
+      ) : (
+        <p className="muted small">
+          CHARACTER BASE の {fmtDate(data.exportedAt)} 時点の写しです（読み取り専用）。キャラの設定を変えるときは CHARACTER BASE で行い、もう一度「キャラをコピー」して貼り付け直してください（設定 → CHARACTER BASE 連携）。
+        </p>
+      )}
       <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前で探す" aria-label="名前で探す" />
       <Card title={`キャラクター（${rows.length}）`}>
         {rows.length === 0 && <p className="muted">見つかりません。</p>}

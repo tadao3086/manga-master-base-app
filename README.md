@@ -13,6 +13,12 @@ AI（ChatGPT・Claude など）といっしょにマンガを作るための、3
 | **MANGA MASTER BASE** | 話ごと・ページごとに、ストーリー・ネーム・完成原稿と「どのAIの案を採用したか」を管理する母艦 | M.M.BASE |
 | **MANGA BLOCKING** | 画像生成AIに渡す「画像ネーム」（コマ割り・人型・吹き出し）を作る | M.BLOCKING |
 
+### 最初から入っているキャラ「パペットマン」
+
+<p align="center"><img src="public/puppets/puppetman.jpg" width="220" alt="パペットマン"> <img src="public/puppets/puppetman-girl.jpg" width="220" alt="パペットマン（女の子Ver.）"></p>
+
+顔を描かない、どんな話にも使える役者キャラが2人、最初から入っています。CHARACTER BASE には設定画つきで、MANGA MASTER BASE では登場キャラとして、MANGA BLOCKING ではキャラ登録のボタン1つで使えます。自分のキャラを作る前の練習にも、そのまま主役にもどうぞ。
+
 マンガづくりの流れは、キャラ（CHARACTER BASE）→ ストーリー・テキストネーム（MANGA MASTER BASE）→ 画像ネーム（MANGA BLOCKING）→ 作画（外の画像生成AI）→ 採用（MANGA MASTER BASE）の5段です。
 
 ## コースを選ぶ

@@ -3,6 +3,7 @@
 // CHARACTER BASE 本体・そのデータベース・クラウドには一切接続しない（書き込みの心配がない）。画像は読まない。
 import { db, newId, now } from './db';
 import { listEntries, readText, ZipError } from '../lib/zipread';
+import { builtinSnapshot } from '../lib/puppets';
 
 /** 読み込みに対応している CHARACTER BASE のデータ形式（2026-12-02 確認：v1.2.0 の形式は 2） */
 export const SUPPORTED_CB_FORMATS = [1, 2];
@@ -201,10 +202,11 @@ export async function listSnapshots(): Promise<CbSnapshot[]> {
   return all.sort((a, b) => b.importedAt.localeCompare(a.importedAt));
 }
 
-/** いま参照に使う写し（全データのバックアップのうち、作られた日時が一番新しいもの） */
+/** いま参照に使う写し（全データのバックアップのうち、作られた日時が一番新しいもの。なければ最初から入っているキャラ） */
 export async function latestSnapshot(): Promise<CbSnapshot | null> {
   const all = (await listSnapshots()).filter((s) => s.kind === 'full');
-  return all.sort((a, b) => b.exportedAt.localeCompare(a.exportedAt))[0] ?? null;
+  // まだ読み込んでいないときは、最初から入っているキャラ（パペットマン）を選べるようにする
+  return all.sort((a, b) => b.exportedAt.localeCompare(a.exportedAt))[0] ?? builtinSnapshot();
 }
 
 /** 写しを消す（CHARACTER BASE 本体には影響しない。ZIPを読み込めばいつでも作り直せる） */
