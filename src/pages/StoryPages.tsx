@@ -360,7 +360,7 @@ function TimelineEditor({
       </label>
       <label className="field">
         <span className="field-label">出来事</span>
-        <input className="input" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="例：DAOちゃんが転校してくる" aria-label="出来事" />
+        <input className="input" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="例：わたしが漫画研究部をのぞく" aria-label="出来事" />
       </label>
       <label className="field">
         <span className="field-label">くわしく（任意）</span>
