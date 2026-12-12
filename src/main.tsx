@@ -8,6 +8,7 @@ import { refreshMode } from './lib/mode';
 import { ensureOfficialFromAdopted } from './db/official';
 import { migrateStoredImages } from './db/imageMigrate';
 import { installSelectBridge } from './lib/selectBridge';
+import { replaceOldSampleWorks } from './lib/sampleWorks';
 import './styles.css';
 
 installSelectBridge();
@@ -28,6 +29,8 @@ startUpdateWatcher();
 ensureOfficialFromAdopted().catch(() => {});
 // 0.27.0：前の形式（Blob）で保存した案の画像を、元のデータに移し替える（iPhone で画像が「?」になる対策。何度呼んでも同じ）
 migrateStoredImages().catch(() => {});
+// 配布版：古い版のサンプル（てんてこ舞い・空とぶ配達便）が残っていたら「作る側へ」に入れ替える
+replaceOldSampleWorks().catch(() => {});
 if (!import.meta.env.DEV) {
   refreshMode();
   checkSession();

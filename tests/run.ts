@@ -1831,4 +1831,21 @@ await t('サンプル作品「作る側へ」：ストーリー・テキスト�
   assert.ok((await listWorks()).some((w) => w.id === mine.id), '自分の作品は残る');
 });
 
+await t('古い版のサンプル（てんてこ舞い）が残っていたら「作る側へ」に入れ替え、自分の作品は残す', async () => {
+  const { replaceOldSampleWorks } = await import('../src/lib/sampleWorks');
+  const { createWork, listWorks } = await import('../src/db/repo');
+  const { db } = await import('../src/db/db');
+  const { readFileSync } = await import('node:fs');
+  const load = async (src: string) => new Blob([readFileSync('public' + src)], { type: src.endsWith('.png') ? 'image/png' : 'image/jpeg' });
+  const old = await createWork('てんてこ舞い（サンプル）');
+  await (await db()).put('works', { ...(await (await db()).get('works', old.id)), isSample: true });
+  const mine = await createWork('自分の作品2（テスト）');
+  assert.equal(await replaceOldSampleWorks(load), true);
+  const titles = (await listWorks()).map((w) => w.title);
+  assert.ok(!titles.includes('てんてこ舞い（サンプル）'));
+  assert.ok(titles.includes('作る側へ（サンプル）'));
+  assert.ok((await listWorks()).some((w) => w.id === mine.id));
+  assert.equal(await replaceOldSampleWorks(load), false, '2回目は何もしない');
+});
+
 console.log(`\n${passed} 件成功${process.exitCode ? '（失敗あり）' : ''}`);

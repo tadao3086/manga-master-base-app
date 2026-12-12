@@ -97,3 +97,13 @@ export async function removeSampleWorks(): Promise<number> {
   await tx.done;
   return works.length;
 }
+
+/** 古い版のサンプル（てんてこ舞い・空とぶ配達便）が残っていたら、サンプルをまとめて消して「作る側へ」に入れ替える。入れ替えたら true */
+export async function replaceOldSampleWorks(loadImage: SampleImageLoader = fetchImage): Promise<boolean> {
+  const titles = new Set(SAMPLE_WORKS.map((s) => s.title));
+  const works = (await (await db()).getAll('works')) as Work[];
+  if (!works.some((w) => w.isSample && !titles.has(w.title))) return false;
+  await removeSampleWorks();
+  await addSampleWorks(loadImage);
+  return true;
+}
