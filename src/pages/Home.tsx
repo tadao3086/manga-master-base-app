@@ -1,5 +1,6 @@
 import { FlowBar } from '../components/FlowBar';
 import { addSampleWorks } from '../lib/sampleWorks';
+import { UpdateNotice } from '../components/UpdateNotice';
 import { loadDashboard } from '../db/repo';
 import { WORK_STATUS_LABEL, type WorkStatus } from '../db/types';
 import { navigate } from '../lib/router';
@@ -40,6 +41,7 @@ export default function Home() {
   return (
     <div className="stack">
       <SafariNotice />
+      <UpdateNotice />
       <FlowBar here={[2, 5]} />
       {needBackup(data.lastBackupAt, data.works.length) && (
         <button className="notice" onClick={() => navigate('/settings')}>
