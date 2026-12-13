@@ -3,6 +3,8 @@ import { createWork, listWorks } from '../db/repo';
 import { WORK_STATUS_LABEL } from '../db/types';
 import { navigate } from '../lib/router';
 import { Card, fmtDate, toast, useAsync } from '../components/ui';
+import { WorkFileReceiveCard } from '../components/WorkFileTransfer';
+import { LITE } from '../lib/mode';
 
 export default function Works() {
   const { data, error } = useAsync(listWorks);
@@ -41,6 +43,8 @@ export default function Works() {
         </form>
         <p className="muted small">登録したら、次に話（第1話など）とページ数を決めます。</p>
       </Card>
+
+      {LITE && <WorkFileReceiveCard />}
 
       <Card title={`作品一覧${data ? `（${data.length}）` : ''}`}>
         {error && <p className="error">{error}</p>}

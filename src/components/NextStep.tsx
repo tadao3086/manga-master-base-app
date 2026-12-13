@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { aiFreshness, shareWork } from '../db/aiLink';
 import { LITE } from '../lib/mode';
 import { listInbox } from '../db/inbox';
+import { createRequest } from '../db/requests';
+import type { RequestPurpose } from '../db/types';
 import { summarize } from '../db/manga';
 import type { Episode, Proposal } from '../db/types';
 import { navigate } from '../lib/router';
@@ -153,6 +155,16 @@ async function copy(text: string) {
   }
 }
 
+/** 手軽コース：この話・このページの「AIへの制作依頼」（引き継ぎ資料つき）を作って開く */
+async function openRequest(ep: Episode, purpose: RequestPurpose, page: number | null) {
+  try {
+    const r = await createRequest({ workId: ep.workId, episodeId: ep.id, page, purpose });
+    navigate(`/requests/${r.id}`);
+  } catch (e) {
+    toast(String((e as Error).message), 'error');
+  }
+}
+
 /** 工程ごとの手順ガイド。✓ と「いまここ」は、アプリで分かる範囲で自動でつける */
 function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, link }: { ep: Episode; next: { kind: StepKey; page: number | null }; workTitle: string; proposals: Proposal[]; onImport?: () => void; onAiUpdated?: () => void; tick: number; link?: { linked: boolean; arrived: boolean } }) {
   const [busy, setBusy] = useState(false);
@@ -195,10 +207,21 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
     const k = next.kind;
     const considering = inSlot(k, next.page).some((x) => x.status === 'considering');
     const arrived = inboxOf(k).length > 0 || hasProps(k);
-    steps = [
+    const what = k === 'story' ? 'この話のストーリー' : `${next.page}ページ目のテキストネーム`;
+    steps = LITE
+      ? [
+          // 手軽コース：AIは受信箱へ直接出せないので、依頼文を作ってAIに貼り、答えをコピーして受信箱で取り込む
+          { title: 'AIへの依頼文を作る', desc: `${what}の依頼文（引き継ぎ資料つき）ができます。開いた画面の下の「プロンプトをコピー」を押します。`, done: arrived, btn: { label: '依頼文を作る ›', run: () => openRequest(ep, k, k === 'story' ? null : next.page), primary: true } },
+          { title: 'AIに貼って送る', desc: 'Claude や ChatGPT など、ふだん使っているAIに貼って送ります。', done: arrived ? true : null },
+          { title: '答えをコピーして、受信箱で取り込む', desc: 'AIの答えをコピーしてから、下のメニューの受信箱で「コピーした内容を取り込む」を押し、案として登録します。', done: pendingOf(k).length === 0 && arrived, btn: { label: '受信箱を開く ›', run: () => navigate('/inbox') } },
+        ]
+      : [
       ...prep,
       { title: 'Claudeに頼む', desc: `頼む文：${ask}`, done: arrived, btn: ask ? { label: '頼む文をコピー', run: () => copy(ask) } : undefined },
       { title: '受信箱で読んで、案として登録', desc: '届くと、下のメニューの受信箱に数字が出ます。', done: pendingOf(k).length === 0 && arrived, btn: { label: '受信箱を開く ›', run: () => navigate('/inbox') } },
+        ];
+    steps = [
+      ...steps,
       { title: k === 'story' ? 'ストーリーを採用' : `${next.page}ページ目を採用`, desc: k === 'textname' ? `全${ep.pageCount}ページそろったら、次は画像ネームです。` : undefined, done: false, btn: considering ? { label: k === 'story' ? 'ストーリーを開く ›' : `${next.page}ページ目を開く ›`, run: openSlot, primary: true } : undefined },
     ];
   } else if (next.kind === 'imagename') {
@@ -218,9 +241,18 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
           { title: `${next.page}ページ目を採用`, done: false, btn: considering ? { label: `${next.page}ページ目を開く ›`, run: openSlot, primary: true } : undefined },
         ]
       : [
-          ...prep,
-          { title: 'Claudeに下書きを頼む', desc: `頼む文：${ask}`, done: drafts.length > 0 || imported, btn: ask ? { label: '頼む文をコピー', run: () => copy(ask) } : undefined },
-          { title: '届いた下書きをファイルに保存', desc: '受信箱の「画像ネームの下書き」で「ファイルで保存」を押します' + (LITE ? '。' : '（設定でMANGA BLOCKINGとつなぐと、保存なしで送れます）。') + '', done: sentOn, btn: { label: '受信箱の下書きを開く ›', run: () => navigate('/inbox') } },
+          ...(LITE
+            ? [
+                // 手軽コース：下書きの依頼文を作ってAIに貼り、答えをコピーして受信箱で取り込む
+                { title: '画像ネームの下書きの依頼文を作る', desc: 'この話の全ページ分の下書き（MANGA BLOCKINGで読み込める設計メモ）の依頼文ができます。開いた画面の下の「プロンプトをコピー」を押します。', done: drafts.length > 0 || imported, btn: { label: '依頼文を作る ›', run: () => openRequest(ep, 'namedraft', null), primary: true } },
+                { title: 'AIに貼って送る', desc: 'Claude や ChatGPT など、ふだん使っているAIに貼って送ります。', done: drafts.length > 0 || imported ? true : null },
+                { title: '答えを受信箱で取り込み、ファイルに保存', desc: 'AIの答えをコピーしてから、受信箱で「コピーした内容を取り込む」を押します。届いた「画像ネームの下書き」で「ファイルで保存」を押します。', done: sentOn, btn: { label: '受信箱を開く ›', run: () => navigate('/inbox') } },
+              ]
+            : [
+                ...prep,
+                { title: 'Claudeに下書きを頼む', desc: `頼む文：${ask}`, done: drafts.length > 0 || imported, btn: ask ? { label: '頼む文をコピー', run: () => copy(ask) } : undefined },
+                { title: '届いた下書きをファイルに保存', desc: '受信箱の「画像ネームの下書き」で「ファイルで保存」を押します（設定でMANGA BLOCKINGとつなぐと、保存なしで送れます）。', done: sentOn, btn: { label: '受信箱の下書きを開く ›', run: () => navigate('/inbox') } },
+              ]),
           { title: 'MANGA BLOCKINGで読み込んで仕上げる', desc: 'ホーム画面の「M.BLOCKING」を開き、「読み込み」で保存したファイルを選んで、コマ・人型・吹き出しを動かします。', done: imported ? true : null },
           { title: 'MANGA BLOCKINGで書き出す', desc: '「書き出し」→「MANGA MASTER BASE へ送るファイルを作る」で保存します。', done: imported ? true : null },
           { title: 'ここで取り込む', desc: `各ページに「検討中」として入ります。${next.page}ページ目の画像ネームは、まだ入っていません。`, done: imported, btn: onImport ? { label: '📥 画像ネームを取り込む', run: onImport } : undefined },

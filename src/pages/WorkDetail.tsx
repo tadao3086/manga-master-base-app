@@ -1,4 +1,6 @@
 import { DeviceSendCard } from './DeviceTransfer';
+import { WorkFileSendCard } from '../components/WorkFileTransfer';
+import { LITE } from '../lib/mode';
 import { useEffect, useRef, useState } from 'react';
 import { getWork, trashWork, updateWork } from '../db/repo';
 import { createChapter, createEpisode, listChapters, listEpisodes, listWorkProposals, moveChapter, renameChapter, summarize, trashChapter } from '../db/manga';
@@ -173,7 +175,8 @@ function Editor({ initial }: { initial: Work }) {
         <span className="muted small">入力は自動で保存されます。作画指示文（予備）は、ページの画像ネームに「AIへの指示文」が無いときだけ、完成原稿の画面の「作画用に書き出す」で使います。</span>
       </Card>
 
-      <DeviceSendCard workId={work.id} workTitle={work.title} />
+      {/* 手軽コースはサーバーの受け渡し箱が無いので、ファイルで運ぶ */}
+      {LITE ? <WorkFileSendCard workId={work.id} /> : <DeviceSendCard workId={work.id} workTitle={work.title} />}
 
       <Card title="削除">
         <p className="muted small">削除すると「一時保管」に移ります。設定の一時保管から元に戻せます。</p>

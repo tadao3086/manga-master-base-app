@@ -141,6 +141,34 @@ export async function sendWork(workId: string, onProgress?: (done: number, total
   return { parts: parts.length, bytes: bytes.length };
 }
 
+/**
+ * 手軽コース：作品1つ分をファイル（ZIP）にする。中身はバックアップと同じ形で、作品1つ分だけ。
+ * サーバーは使わない。できたファイルは、メール・LINE・ネットの保存場所などで自分あてに送る
+ */
+export async function buildWorkFile(workId: string): Promise<{ file: File; bytes: number; title: string }> {
+  const stores = await collectWork(workId);
+  const work = stores.works[0] as Row;
+  const title = String(work.title ?? '作品');
+  const { blob } = await buildBackupZip(stores);
+  const t = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  const safe = title.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || '作品';
+  const name = `MMB作品_${safe}_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}-${p(t.getHours())}${p(t.getMinutes())}.zip`;
+  return { file: new File([blob], name, { type: 'application/zip' }), bytes: blob.size, title };
+}
+
+/** 手軽コース：「作品をファイルにする」で作ったファイルを読む（まだ端末には書き込まない） */
+export async function planFromFile(file: Blob): Promise<RestorePlan> {
+  const plan = await inspectBackup(file);
+  if (plan.stores.works.length !== 1)
+    throw new Error(
+      plan.stores.works.length > 1
+        ? '全部の作品が入ったバックアップです。作品1つずつ受け取るファイルではありません（全部のバックアップは、設定の「バックアップ（ZIP）」で戻せます）。'
+        : '作品が入っていないファイルです。作品の画面の「この作品をファイルにする」で作ったファイルを選んでください。',
+    );
+  return plan;
+}
+
 export async function removeItem(id: string): Promise<void> {
   await call(`/api/link/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
