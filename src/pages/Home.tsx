@@ -18,6 +18,7 @@ export default function Home() {
   const { data, error, reload } = useAsync(loadDashboard);
   const persisted = usePersist();
   const arrivals = useArrivals();
+  const nextRows = useHomeNext();
   if (error)
     return (
       <div className="empty">
@@ -42,7 +43,7 @@ export default function Home() {
     <div className="stack">
       <SafariNotice />
       <UpdateNotice />
-      <FlowBar here={[2, 5]} />
+      <FlowBar here={[nextRows?.[0]?.stage ?? 2]} mine={[2, 5]} />
       {needBackup(data.lastBackupAt, data.works.length) && (
         <button className="notice" onClick={() => navigate('/settings')}>
           💾 {data.lastBackupAt ? '前回のバックアップから7日以上たっています。' : 'まだバックアップがありません。'}設定からZIPに保存しておきましょう ›
@@ -66,7 +67,7 @@ export default function Home() {
           ⇩ 受信箱に確認待ちが {data.inboxPending}件 あります ›
         </button>
       )}
-      <HomeNextSteps />
+      <HomeNextSteps data={nextRows} />
 
       <Card title="次の制作">
         {data.nextActions.length === 0 ? (
@@ -243,7 +244,11 @@ function needBackup(last: string | null, works: number): boolean {
 }
 
 /** ホームの「次の一歩」：作品ごとに、まだ終わっていない最初の話の次にやること（完成・休止中の作品は出さない） */
-function HomeNextSteps() {
+/** マンガづくりの流れの何段目か（ホームの帯の「今ここ」に使う） */
+type FlowStage = 2 | 3 | 4 | 5;
+
+/** ホームの「次の一歩」に並べる作品（更新が新しい順、5件まで）。先頭の作品の段を、流れの帯の「今ここ」にする */
+function useHomeNext() {
   const { data } = useAsync(async () => {
     const works = (await listWorks()).filter((w) => w.status === 'active' || w.status === 'idea');
     const rows = await Promise.all(
@@ -251,11 +256,21 @@ function HomeNextSteps() {
         const [eps, props] = await Promise.all([listEpisodes(w.id), listWorkProposals(w.id)]);
         const sorted = [...eps].sort((a, b) => a.number - b.number);
         const hit = sorted.map((ep) => ({ ep, p: progressOf(ep, props) })).find((x) => x.p.next) ?? null;
-        return { w, hasEps: eps.length > 0, hit, at: w.updatedAt ?? '' };
+        let stage: FlowStage = 2;
+        const n = hit?.p.next;
+        if (n?.kind === 'imagename') stage = 3;
+        else if (n?.kind === 'finalart')
+          // 作画の答えが届いて採用を待っていれば「検収・採用」、まだなら「作画」
+          stage = props.some((x) => x.episodeId === hit!.ep.id && x.kind === 'finalart' && x.page === n.page && x.status === 'considering') ? 5 : 4;
+        return { w, hasEps: eps.length > 0, hit, stage, at: w.updatedAt ?? '' };
       }),
     );
     return rows.filter((r) => !r.hasEps || r.hit).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
   });
+  return data;
+}
+
+function HomeNextSteps({ data }: { data: ReturnType<typeof useHomeNext> }) {
   if (!data || data.length === 0) return null;
   return (
     <Card title="次の一歩">

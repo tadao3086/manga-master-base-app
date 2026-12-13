@@ -5,7 +5,7 @@
 // iPhone ではホーム画面アプリどうしをリンクで開くと Safari で開き、保存場所が別なので作品が見えない。
 // そのため、ほかの段は押してもリンクで開かず「ホーム画面の〇〇を開いてください」と案内するだけにする（2026-12-10 本人と決定）。
 // 同じ帯を CHARACTER BASE・MANGA BLOCKING にも置く（見た目・言葉をそろえる）。
-// このアプリは②と⑤の2段を受け持つので、here は複数を受け取れる。
+// このアプリは②と⑤の2段を受け持つ（mine）。「今ここ」の赤枠（here）は、ホームの「次の一歩」の先頭の作品が今いる段1つだけ（0.51.2）。
 // ============================================================
 import { useState } from 'react';
 
@@ -29,7 +29,7 @@ export const FLOW_STEPS: FlowStep[] = [
 
 const KEY = 'mmb-flow-folded';
 
-export function FlowBar({ here }: { here: number[] }) {
+export function FlowBar({ here, mine = here }: { here: number[]; /** このアプリが受け持つ段（省略時は here と同じ） */ mine?: number[] }) {
   const [folded, setFolded] = useState(() => {
     try {
       return localStorage.getItem(KEY) === '1';
@@ -70,7 +70,7 @@ export function FlowBar({ here }: { here: number[] }) {
           </div>
           {info && (
             <p className="flow-info">
-              {here.includes(info.no)
+              {mine.includes(info.no)
                 ? `このアプリ：${info.what}。`
                 : info.home
                   ? `${info.no}. ${info.name}：${info.what}。ホーム画面の「${info.home}」を開いてください。`
