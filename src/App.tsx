@@ -140,7 +140,8 @@ function Page({ route }: { route: Route }) {
       return <EpisodeView id={route.params.id} />;
     case 'slot':
       if (route.params.kind === 'finalart') return <FinalArtView key={`${route.params.id}-${route.params.page}`} episodeId={route.params.id} page={Number(route.params.page)} />;
-      return <SlotView episodeId={route.params.id} kind={route.params.kind as 'story' | 'textname' | 'imagename'} page={route.params.page ? Number(route.params.page) : null} />;
+      // ページや種類が変わったら作り直す（前のページの編集中の文を次のページへ持ち越さないため）
+      return <SlotView key={`${route.params.id}-${route.params.kind}-${route.params.page ?? ''}`} episodeId={route.params.id} kind={route.params.kind as 'story' | 'textname' | 'imagename'} page={route.params.page ? Number(route.params.page) : null} />;
     case 'settings':
       return <Settings />;
     case 'ai':

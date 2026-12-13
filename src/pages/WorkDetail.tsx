@@ -343,8 +343,9 @@ function Episodes({ workId }: { workId: string }) {
 
 function EpisodeRow({ ep, ps }: { ep: Episode; ps: Proposal[] }) {
   const pages = Array.from({ length: ep.pageCount }, (_, i) => i + 1);
-  const t = pages.filter((pg) => summarize(ps, 'textname', pg).adopted).length;
-  const im = pages.filter((pg) => summarize(ps, 'imagename', pg).adopted).length;
+  // 話の画面と同じく正式版で数える（「自分で書く」で書いた正式版も入れる）
+  const t = pages.filter((pg) => summarize(ps, 'textname', pg, ep).official).length;
+  const im = pages.filter((pg) => summarize(ps, 'imagename', pg, ep).official).length;
   const cons = ps.filter((p) => p.status === 'considering').length;
   return (
     <li>
@@ -354,7 +355,7 @@ function EpisodeRow({ ep, ps }: { ep: Episode; ps: Proposal[] }) {
             第{ep.number}話{ep.title && ` ${ep.title}`}
           </span>
           <span className="ep-line">
-            ストーリー <SlotChip s={summarize(ps, 'story', null)} />
+            ストーリー <SlotChip s={summarize(ps, 'story', null, ep)} />
           </span>
           <StepBars p={progressOf(ep, ps)} />
           <span className="list-sub">
