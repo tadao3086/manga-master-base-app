@@ -63,6 +63,7 @@ export default function Inbox() {
   const tg = useTargets();
   const [tab, setTab] = useState<Tab>('pending');
   const [pasting, setPasting] = useState(false);
+  const [clipBusy, setClipBusy] = useState(false);
   const [tpl, setTpl] = useState(false);
   const [editing, setEditing] = useState<InboxItem | null>(null);
   const [viewing, setViewing] = useState<InboxItem | null>(null);
@@ -160,19 +161,26 @@ export default function Inbox() {
         </p>
         <button
           className="btn primary wide"
+          disabled={clipBusy}
+          aria-busy={clipBusy}
           onClick={async () => {
-            let text: string;
+            setClipBusy(true);
             try {
-              text = await navigator.clipboard.readText();
-            } catch {
-              toast('コピーした内容を読めませんでした。貼り付け画面を開きます', 'error');
-              setPasting(true);
-              return;
+              let text: string;
+              try {
+                text = await navigator.clipboard.readText();
+              } catch {
+                toast('コピーした内容を読めませんでした。貼り付け画面を開きます', 'error');
+                setPasting(true);
+                return;
+              }
+              await receive(text, 'コピーした内容');
+            } finally {
+              setClipBusy(false);
             }
-            await receive(text, 'コピーした内容');
           }}
         >
-          📋 コピーした内容を取り込む
+          {clipBusy ? '読み込み中…' : '📋 コピーした内容を取り込む'}
         </button>
         <div className="row-btns left">
           <button className="btn" onClick={() => setPasting(true)}>
@@ -491,6 +499,7 @@ function PasteModal({ onClose, onDone }: { onClose: () => void; onDone: () => vo
         <button
           className="btn primary"
           disabled={busy || !text.trim()}
+          aria-busy={busy}
           onClick={async () => {
             setBusy(true);
             try {
@@ -505,7 +514,7 @@ function PasteModal({ onClose, onDone }: { onClose: () => void; onDone: () => vo
             }
           }}
         >
-          取り込む
+          {busy ? '読み込み中…' : '取り込む'}
         </button>
       </div>
     </Modal>

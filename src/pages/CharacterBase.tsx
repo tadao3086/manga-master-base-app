@@ -15,8 +15,10 @@ export function CharacterBaseCard() {
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   // 貼り付けた文を取り込む（0.43.0）
+  const [pasteBusy, setPasteBusy] = useState(false);
   const importText = async (t: string) => {
     setErr('');
+    setPasteBusy(true);
     try {
       const snap = parseCharacterBaseText(t);
       const r = await saveSnapshot(snap);
@@ -27,13 +29,17 @@ export function CharacterBaseCard() {
       reload();
     } catch (ex) {
       setErr(ex instanceof CbImportError ? ex.message : '取り込めませんでした。');
+    } finally {
+      setPasteBusy(false);
     }
   };
   const fromClipboard = async () => {
     let t = '';
+    setPasteBusy(true);
     try {
       t = await navigator.clipboard.readText();
     } catch {
+      setPasteBusy(false);
       setPasteOpen(true);
       setErr('自動で貼り付けられませんでした。下の欄を長押しして「ペースト」し、「取り込む」を押してください。');
       return;
@@ -97,8 +103,8 @@ export function CharacterBaseCard() {
         }}
       />
       {err && <p className="error small">{err}</p>}
-      <button className="btn primary wide" disabled={busy} onClick={() => void fromClipboard()}>
-        コピーしたキャラを貼り付けて取り込む
+      <button className="btn primary wide" disabled={busy || pasteBusy} aria-busy={pasteBusy} onClick={() => void fromClipboard()}>
+        {pasteBusy ? '読み込み中…' : 'コピーしたキャラを貼り付けて取り込む'}
       </button>
       {pasteOpen && (
         <div className="cb-paste">
@@ -110,8 +116,8 @@ export function CharacterBaseCard() {
             placeholder="ここに長押しして「ペースト」"
             aria-label="CHARACTER BASE からコピーした文"
           />
-          <button className="btn primary" disabled={!pasteText.trim()} onClick={() => void importText(pasteText)}>
-            取り込む
+          <button className="btn primary" disabled={pasteBusy || !pasteText.trim()} aria-busy={pasteBusy} onClick={() => void importText(pasteText)}>
+            {pasteBusy ? '読み込み中…' : '取り込む'}
           </button>
         </div>
       )}
