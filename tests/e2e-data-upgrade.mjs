@@ -21,7 +21,7 @@ await p.getByLabel('ページ数').fill('3');
 await p.getByRole('button', { name: '追加', exact: true }).click();
 await p.getByText('第1話', { exact: true }).click();
 await p.getByRole('button', { name: '1ページのテキストネーム' }).click();
-await p.getByRole('button', { name: '＋ AIの案を追加' }).click();
+await p.getByRole('button', { name: '② 返ってきた答えを貼る' }).click();
 await p.getByRole('radio', { name: 'Claude', exact: true }).click();
 await p.locator('.modal textarea').first().fill('古い版で採用したテキストネーム');
 await p.getByRole('button', { name: '追加する' }).click();
