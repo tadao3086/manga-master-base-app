@@ -148,7 +148,7 @@ await t('自分で作ったキャラ：登場キャラに入っているもの�
   const { createOwnChar, listOwnChars } = await import('../src/db/ownChars');
   const { addCharRef, listCharRefs } = await import('../src/db/charrefs');
   const { latestSnapshot } = await import('../src/db/charbase');
-  const used = await createOwnChar({ name: 'ハナ（テスト）', look: '丸めがね' });
+  const used = await createOwnChar({ name: 'ハナ（テスト）', look: '丸めがね', image: { type: 'image/png', size: 3, bytes: new Uint8Array([5, 6, 7]).buffer } });
   await createOwnChar({ name: '使っていないキャラ（テスト）' });
   const w2 = await createWork('キャラを移すテスト');
   await addCharRef(w2.id, null, (await latestSnapshot())!, { characterId: used.id, role: '主人公' });
@@ -158,6 +158,7 @@ await t('自分で作ったキャラ：登場キャラに入っているもの�
   await otherDevice();
   await applyReceived(await planFromText(text), 'new', 'iPhone');
   assert.deepEqual((await listOwnChars()).map((c) => c.name), ['ハナ（テスト）']);
+  assert.deepEqual([...new Uint8Array((await listOwnChars())[0].image!.bytes)], [5, 6, 7], '画像も一緒に移る');
   // 同じ作品を別の作品としてもう一度入れても、キャラは1人のまま・同じキャラを指す
   const copy = await applyReceived(await planFromText(text), 'copy', 'iPhone');
   assert.equal((await listOwnChars()).length, 1);

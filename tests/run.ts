@@ -1886,6 +1886,27 @@ await t('自分で作ったキャラ：作る・選べる一覧に並ぶ・登�
   assert.equal(resolveRef(ref, await latestSnapshot()).state, 'ok');
 });
 
+await t('自分で作ったキャラの画像：付ける・入れ替える・外す。文字の設定を直しても残り、引き継ぎ資料には入らない', async () => {
+  const { createOwnChar, setOwnCharImage, ownCharImages, updateOwnChar, listOwnChars } = await import('../src/db/ownChars');
+  const img = (n: number) => ({ type: 'image/jpeg', size: 4, bytes: new Uint8Array([n, 2, 3, 4]).buffer });
+  await assert.rejects(() => createOwnChar({ name: 'x', image: { type: 'text/plain', size: 1, bytes: new ArrayBuffer(1) } }), /画像のファイル/);
+  const c = await createOwnChar({ name: '画像つき（テスト）', image: img(1) });
+  assert.equal(new Uint8Array((await ownCharImages()).get(c.id)!.bytes)[0], 1);
+  await setOwnCharImage(c.id, img(9));
+  assert.equal(new Uint8Array((await ownCharImages()).get(c.id)!.bytes)[0], 9, '入れ替え');
+  await updateOwnChar(c.id, { name: '画像つき2（テスト）', look: '赤い帽子' });
+  assert.ok((await listOwnChars()).find((x) => x.id === c.id)!.image, '文字を直しても画像は残る');
+  const w = await createWork('画像つきキャラのテスト');
+  await addCharRef(w.id, null, (await latestSnapshot())!, { characterId: c.id });
+  const bundleText = JSON.stringify(await buildBundle(w.id));
+  assert.ok(bundleText.includes('赤い帽子'));
+  assert.ok(!bundleText.includes('bytes') && !bundleText.includes('image/jpeg'), '引き継ぎ資料に画像は入らない');
+  await setOwnCharImage(c.id, null);
+  assert.equal((await ownCharImages()).has(c.id), false, '外す');
+  assert.equal('image' in (await listOwnChars()).find((x) => x.id === c.id)!, false);
+  await setOwnCharImage(c.id, img(7)); // 次のバックアップのテストで使う
+});
+
 await t('自分で作ったキャラ：バックアップに入り、入れ替えて戻しても残る', async () => {
   const { listOwnChars } = await import('../src/db/ownChars');
   const n = (await listOwnChars()).length;
@@ -1897,6 +1918,9 @@ await t('自分で作ったキャラ：バックアップに入り、入れ替�
   assert.equal(plan.stores.ownChars.length, n);
   await applyRestore(plan, 'replace');
   assert.equal((await listOwnChars()).length, n);
+  const withImg = (await listOwnChars()).find((c) => c.name === '画像つき2（テスト）')!;
+  assert.equal(new Uint8Array(withImg.image!.bytes)[0], 7, '画像もバックアップから戻る');
+  assert.equal(withImg.image!.type, 'image/jpeg');
 });
 
 await t('前の版（保存の版4）のデータに、自分で作ったキャラの置き場を足しても、今のデータは消えない', async () => {

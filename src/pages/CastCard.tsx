@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import { latestSnapshot, type CbSnapshot } from '../db/charbase';
 import { addCharRef, importCastFromCbWork, listCharRefs, resolveRef, trashCharRef, updateCharRef, type ResolvedRef } from '../db/charrefs';
-import { createOwnChar, isOwnChar, listOwnChars, ownCharUsage, trashOwnChar, updateOwnChar, OWN_NAME_MAX, OWN_TEXT_MAX } from '../db/ownChars';
+import { createOwnChar, isOwnChar, listOwnChars, ownCharImages, ownCharUsage, setOwnCharImage, trashOwnChar, updateOwnChar, OWN_IMAGE_MAX_SIDE, OWN_NAME_MAX, OWN_TEXT_MAX } from '../db/ownChars';
+import { MAX_IMAGE_BYTES } from '../db/manga';
+import { shrinkImage } from '../lib/shrink';
+import { toStoredImage, type StoredImage } from '../lib/storedImage';
+import { useObjectUrl } from '../components/slot';
 import { CB_FIELD_LABEL, CB_FIELD_ORDER, CB_STATUS_LABEL } from '../lib/cbFields';
 import { BUILTIN_SNAPSHOT_ID } from '../lib/puppets';
 import { navigate } from '../lib/router';
@@ -10,8 +14,8 @@ import { Card, Confirm, Modal, fmtDate, toast, useAsync } from '../components/ui
 /** 登場キャラ（作品ごと・話ごと）。CHARACTER BASE のキャラ・最初から入っているキャラ・この端末で作ったキャラをIDで結ぶ。CHARACTER BASE は変えない */
 export default function CastCard({ workId, episodeId = null }: { workId: string; episodeId?: string | null }) {
   const { data, reload } = useAsync(async () => {
-    const [refs, snap] = await Promise.all([listCharRefs(workId), latestSnapshot()]);
-    return { refs, snap };
+    const [refs, snap, images] = await Promise.all([listCharRefs(workId), latestSnapshot(), ownCharImages()]);
+    return { refs, snap, images };
   }, [workId, episodeId]);
   const [picking, setPicking] = useState(false);
   const [detail, setDetail] = useState<ResolvedRef | null>(null);
@@ -50,6 +54,7 @@ export default function CastCard({ workId, episodeId = null }: { workId: string;
           {mine.map((r) => (
             <li key={r.ref.id} className="cast-row">
               <button className="list-btn" onClick={() => setDetail(r)}>
+                {data?.images.has(r.ref.characterId) && <CharThumb image={data.images.get(r.ref.characterId)!} />}
                 <span className="list-main">
                   <span className="list-title">
                     {r.name}
@@ -84,6 +89,7 @@ export default function CastCard({ workId, episodeId = null }: { workId: string;
       {picking && data?.snap && (
         <Picker
           snap={data.snap}
+          images={data.images}
           workId={workId}
           episodeId={episodeId}
           suggestIds={workCast.map((r) => r.characterId)}
@@ -98,6 +104,7 @@ export default function CastCard({ workId, episodeId = null }: { workId: string;
           onClose={() => setDetail(null)}
           onRemove={() => (setRemoving(detail), setDetail(null))}
           onSaved={() => (setDetail(null), reload())}
+          onImage={reload}
         />
       )}
       {removing && (
@@ -119,8 +126,82 @@ export default function CastCard({ workId, episodeId = null }: { workId: string;
   );
 }
 
+/** 一覧に出す、キャラの小さな画像 */
+function CharThumb({ image }: { image: StoredImage }) {
+  const url = useObjectUrl(image);
+  return url ? <img className="cast-thumb" src={url} alt="" /> : <span className="cast-thumb" aria-hidden />;
+}
+
+/** 選んだ画像を、この端末の中で縮めて保存できる形にする（外には送らない） */
+async function prepareCharImage(f: File): Promise<StoredImage> {
+  if (!f.type.startsWith('image/')) throw new Error('画像のファイルを選んでください。');
+  if (f.size > MAX_IMAGE_BYTES) throw new Error('画像が大きすぎます（20MBまで）。');
+  const r = await shrinkImage(f, OWN_IMAGE_MAX_SIDE);
+  return toStoredImage(r.blob);
+}
+
+/** キャラの画像：見る・選ぶ（入れ替える）・外す。iPhone では「写真ライブラリ・写真を撮る・ファイルを選択」が出る */
+function CharImageField({ image, onPick, onRemove }: { image: StoredImage | null; onPick: (img: StoredImage) => Promise<void>; onRemove: () => Promise<void> }) {
+  const url = useObjectUrl(image ?? undefined);
+  const [busy, setBusy] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
+  return (
+    <div className="field">
+      <span className="field-label">キャラの画像（任意・1枚）</span>
+      {url && <img className="char-big" src={url} alt="キャラの画像" />}
+      <div className="row-btns">
+        <label className={busy ? 'btn file-btn busy' : 'btn file-btn'}>
+          {busy ? '入れています…' : image ? '画像を入れ替える' : '画像を選ぶ'}
+          <input
+            className="visually-hidden"
+            type="file"
+            accept="image/*"
+            aria-label={image ? '画像を入れ替える' : '画像を選ぶ'}
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              setBusy(true);
+              try {
+                await onPick(await prepareCharImage(f));
+                setConfirmDel(false);
+              } catch (err) {
+                toast(String((err as Error).message), 'error');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        </label>
+        {image &&
+          (confirmDel ? (
+            <button
+              className="btn danger"
+              onClick={async () => {
+                try {
+                  await onRemove();
+                  setConfirmDel(false);
+                } catch (err) {
+                  toast(String((err as Error).message), 'error');
+                }
+              }}
+            >
+              本当に外す
+            </button>
+          ) : (
+            <button className="btn" onClick={() => setConfirmDel(true)}>
+              画像を外す
+            </button>
+          ))}
+      </div>
+      <p className="muted small">画像はこの端末の中だけに保存します（バックアップには入り、AIへの引き継ぎ資料には入りません）。</p>
+    </div>
+  );
+}
+
 function Picker({
   snap,
+  images,
   workId,
   episodeId,
   suggestIds,
@@ -128,6 +209,7 @@ function Picker({
   onAdded,
 }: {
   snap: CbSnapshot;
+  images: Map<string, StoredImage>;
   workId: string;
   episodeId: string | null;
   suggestIds: string[];
@@ -177,6 +259,7 @@ function Picker({
             {chars.map((x) => (
               <li key={x.id}>
                 <button className="list-btn" onClick={() => setChosen(x.id)}>
+                  {images.has(x.id) && <CharThumb image={images.get(x.id)!} />}
                   <span className="list-title">
                     {x.favorite && '★ '}
                     {x.name}
@@ -279,7 +362,7 @@ function Picker({
 }
 
 /** キャラの詳細（読むだけ）：CHARACTER BASE の設定項目を、派生・世界線の指定に合わせて表示 */
-function Detail({ r, snap, onClose, onRemove, onSaved }: { r: ResolvedRef; snap: CbSnapshot | null; onClose: () => void; onRemove: () => void; onSaved: () => void }) {
+function Detail({ r, snap, onClose, onRemove, onSaved, onImage }: { r: ResolvedRef; snap: CbSnapshot | null; onClose: () => void; onRemove: () => void; onSaved: () => void; onImage: () => void }) {
   const [role, setRole] = useState(r.ref.role);
   const [note, setNote] = useState(r.ref.note);
   const settings = useMemo(() => {
@@ -335,7 +418,7 @@ function Detail({ r, snap, onClose, onRemove, onSaved }: { r: ResolvedRef; snap:
         </button>
       </div>
       {own ? (
-        <OwnCharEdit id={r.ref.characterId} onChanged={onSaved} />
+        <OwnCharEdit id={r.ref.characterId} onChanged={onSaved} onImage={onImage} />
       ) : (
         <>
       <h3 className="section-label">CHARACTER BASE の設定（読むだけ）</h3>
@@ -388,13 +471,15 @@ function OwnCharFields({ name, look, memo, set }: { name: string; look: string; 
 }
 
 /** 新しく作る（作ったら、そのまま登場キャラに入れる） */
-function NewCharForm({ onBack, onCreate }: { onBack: () => void; onCreate: (input: { name: string; look: string; memo: string }, role: string) => Promise<void> }) {
+function NewCharForm({ onBack, onCreate }: { onBack: () => void; onCreate: (input: { name: string; look: string; memo: string; image: StoredImage | null }, role: string) => Promise<void> }) {
   const [v, setV] = useState({ name: '', look: '', memo: '' });
+  const [image, setImage] = useState<StoredImage | null>(null);
   const [role, setRole] = useState('');
   const [busy, setBusy] = useState(false);
   return (
     <>
       <OwnCharFields {...v} set={(k, val) => setV((x) => ({ ...x, [k]: val }))} />
+      <CharImageField image={image} onPick={async (img) => setImage(img)} onRemove={async () => setImage(null)} />
       <label className="field">
         <span className="field-label">この作品での役どころ（任意）</span>
         <input className="input" value={role} onChange={(e) => setRole(e.target.value)} placeholder="例：主人公、ライバル、先生" aria-label="役どころ" />
@@ -410,7 +495,7 @@ function NewCharForm({ onBack, onCreate }: { onBack: () => void; onCreate: (inpu
           onClick={async () => {
             setBusy(true);
             try {
-              await onCreate(v, role.trim());
+              await onCreate({ ...v, image }, role.trim());
             } catch (e) {
               toast(String((e as Error).message), 'error');
               setBusy(false);
@@ -425,7 +510,7 @@ function NewCharForm({ onBack, onCreate }: { onBack: () => void; onCreate: (inpu
 }
 
 /** 自分で作ったキャラを直す・消す */
-function OwnCharEdit({ id, onChanged }: { id: string; onChanged: () => void }) {
+function OwnCharEdit({ id, onChanged, onImage }: { id: string; onChanged: () => void; onImage: () => void }) {
   const res = useAsync(async () => ({ c: (await listOwnChars()).find((x) => x.id === id) ?? null }), [id]);
   const [v, setV] = useState<{ name: string; look: string; memo: string } | null>(null);
   const [del, setDel] = useState<{ works: number } | null>(null);
@@ -436,6 +521,21 @@ function OwnCharEdit({ id, onChanged }: { id: string; onChanged: () => void }) {
   return (
     <>
       <h3 className="section-label">キャラの設定（ほかの作品にも反映されます）</h3>
+      <CharImageField
+        image={data.image ?? null}
+        onPick={async (img) => {
+          await setOwnCharImage(id, img);
+          toast(data.image ? '画像を入れ替えました' : '画像を入れました');
+          res.reload();
+          onImage();
+        }}
+        onRemove={async () => {
+          await setOwnCharImage(id, null);
+          toast('画像を外しました');
+          res.reload();
+          onImage();
+        }}
+      />
       <OwnCharFields {...cur} set={(k, val) => setV({ ...cur, [k]: val })} />
       <div className="row-btns">
         <button className="btn small danger" onClick={async () => setDel(await ownCharUsage(id))}>

@@ -1091,3 +1091,5 @@ select.input { appearance: auto; background: #fff; }
 .flow-step.outside { border-style: dashed; color: var(--sub); }
 .flow-info { margin: 8px 2px 0; font-size: 12px; line-height: 1.6; }
 .flow-origin { margin: 0 0 10px; font-size: 13px; line-height: 1.6; color: var(--sub); }
+.cast-thumb { width: 44px; height: 44px; flex: none; object-fit: cover; border: 1.5px solid var(--soft); border-radius: 8px; background: #fff; }
+.char-big { display: block; width: 100%; max-height: 50vh; object-fit: contain; margin: 4px 0 8px; border: 1.5px solid var(--soft); border-radius: 8px; background: #fff; }

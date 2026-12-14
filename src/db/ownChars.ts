@@ -1,13 +1,18 @@
 // この端末で作ったキャラ（CHARACTER BASE を使わずに、MANGA MASTER BASE の中で作るキャラ）
 // キャラ参照（charRefs）からは、CHARACTER BASE のキャラと同じように ID で結ぶ。
 // 選ぶ一覧・引き継ぎ資料では、いま使っている写し（latestSnapshot）に混ぜて並べる（写しそのものは書き換えない）。
+// 画像（任意・1枚）は端末の中だけに置く。引き継ぎ資料に混ぜるのは名前と文字の設定だけで、画像は入れない。
 import { db, newId, now } from './db';
+import { MAX_IMAGE_BYTES } from './manga';
 import type { CharRef, OwnChar, TrashItem } from './types';
 import type { CbSnapshot } from './charbase';
+import type { StoredImage } from '../lib/storedImage';
 
 export const OWN_PREFIX = 'own_';
 export const OWN_NAME_MAX = 40;
 export const OWN_TEXT_MAX = 400;
+/** キャラの画像を保存するときの長い辺（px）。一覧の小さな絵と、詳細の大きな絵の両方に足りる大きさ */
+export const OWN_IMAGE_MAX_SIDE = 1200;
 /** 引き継ぎ資料・キャラの詳細に出すときの項目名（CHARACTER BASE の項目と重ならない名前） */
 export const OWN_LOOK_KEY = 'own:look';
 export const OWN_MEMO_KEY = 'own:memo';
@@ -24,6 +29,12 @@ export interface OwnCharInput {
   name: string;
   look?: string;
   memo?: string;
+  image?: StoredImage | null; // 作るとき：付ける画像（任意）
+}
+
+function checkImage(image: StoredImage): void {
+  if (!image.type.startsWith('image/')) throw new Error('画像のファイルを選んでください。');
+  if (image.size > MAX_IMAGE_BYTES) throw new Error('画像が大きすぎます（20MBまで）。');
 }
 
 function clean(input: OwnCharInput): { name: string; look: string; memo: string } {
@@ -38,7 +49,8 @@ function clean(input: OwnCharInput): { name: string; look: string; memo: string 
 
 export async function createOwnChar(input: OwnCharInput): Promise<OwnChar> {
   const v = clean(input);
-  const c: OwnChar = { id: newId('own'), ...v, createdAt: now(), updatedAt: now() };
+  if (input.image) checkImage(input.image);
+  const c: OwnChar = { id: newId('own'), ...v, ...(input.image ? { image: input.image } : {}), createdAt: now(), updatedAt: now() };
   await (await db()).add('ownChars', c);
   return c;
 }
@@ -51,6 +63,24 @@ export async function updateOwnChar(id: string, input: OwnCharInput): Promise<Ow
   const next: OwnChar = { ...cur, ...v, updatedAt: now() };
   await d.put('ownChars', next);
   return next;
+}
+
+/** 画像を付ける・入れ替える（null で外す）。名前などの文字はそのまま */
+export async function setOwnCharImage(id: string, image: StoredImage | null): Promise<OwnChar> {
+  if (image) checkImage(image);
+  const d = await db();
+  const cur = (await d.get('ownChars', id)) as OwnChar | undefined;
+  if (!cur) throw new Error('キャラが見つかりません。');
+  const next: OwnChar = { ...cur, updatedAt: now() };
+  if (image) next.image = image;
+  else delete next.image;
+  await d.put('ownChars', next);
+  return next;
+}
+
+/** キャラID → 画像（画像のあるキャラだけ）。一覧に小さく出すため */
+export async function ownCharImages(): Promise<Map<string, StoredImage>> {
+  return new Map((await listOwnChars()).filter((c) => c.image).map((c) => [c.id, c.image as StoredImage]));
 }
 
 /** いくつの作品で登場キャラに入っているか */
