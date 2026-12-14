@@ -1848,4 +1848,89 @@ await t('古い版のサンプル（てんてこ舞い）が残っていたら�
   assert.equal(await replaceOldSampleWorks(load), false, '2回目は何もしない');
 });
 
+await t('自分で作ったキャラ：作る・選べる一覧に並ぶ・登場キャラに入れる・直す・消す・戻す（写しは変えない）', async () => {
+  const { createOwnChar, listOwnChars, updateOwnChar, trashOwnChar, ownCharUsage, isOwnChar } = await import('../src/db/ownChars');
+  await assert.rejects(() => createOwnChar({ name: '  ' }), /名前を入れてください/);
+  const before = (await listSnapshots()).length;
+  const c = await createOwnChar({ name: ' ハナ（テスト） ', look: '黒髪のショートカット、丸めがね', memo: '明るい' });
+  assert.equal(c.name, 'ハナ（テスト）');
+  assert.ok(isOwnChar(c.id));
+  assert.equal((await listSnapshots()).length, before, '写しは増えない');
+  const snap = (await latestSnapshot())!;
+  assert.ok(snap.characters.some((x) => x.id === c.id && x.name === 'ハナ（テスト）'), '選べる一覧に並ぶ');
+  assert.ok(snap.characters.some((x) => x.id === 'c_test1' || x.id === 'puppetman'), '前からのキャラも残る');
+  const w = await createWork('自分で作ったキャラのテスト');
+  const ep = await createEpisode(w.id, { title: '第1話', pageCount: 1 });
+  const ref = await addCharRef(w.id, null, snap, { characterId: c.id, role: '主人公' });
+  await addCharRef(w.id, ep.id, snap, { characterId: c.id });
+  assert.equal(ref.nameAtLink, 'ハナ（テスト）');
+  // 引き継ぎ資料に、見た目の特徴とメモが入る
+  const b = await buildBundle(w.id);
+  const cast = b.cast.find((x) => x.name === 'ハナ（テスト）')!;
+  assert.deepEqual(cast.settings.map((x) => [x.label, x.value]), [['見た目の特徴', '黒髪のショートカット、丸めがね'], ['メモ', '明るい']]);
+  // 直すと、名前も新しくなる
+  await updateOwnChar(c.id, { name: 'ハナ', look: '黒髪', memo: '' });
+  const snap2 = (await latestSnapshot())!;
+  assert.equal(resolveRef(ref, snap2).name, 'ハナ');
+  assert.equal(snap2.settings.filter((x) => x.characterId === c.id).length, 1, '空のメモは出さない');
+  await assert.rejects(() => updateOwnChar(c.id, { name: '' }), /名前を入れてください/);
+  assert.deepEqual(await ownCharUsage(c.id), { works: 1, refs: 2 });
+  // 消すと一時保管へ。作品の登場キャラは残り、「見つからない」になる。戻すと元どおり
+  await trashOwnChar(c.id);
+  assert.equal((await listOwnChars()).some((x) => x.id === c.id), false);
+  assert.equal((await listCharRefs(w.id)).length, 2, '作品からは外さない');
+  assert.equal(resolveRef(ref, await latestSnapshot()).state, 'missing');
+  const rep = await checkWork(w.id);
+  assert.ok(rep.some((i) => JSON.stringify(i).includes('自分で作ったキャラが消されています')), JSON.stringify(rep));
+  await restoreTrash(c.id);
+  assert.equal(resolveRef(ref, await latestSnapshot()).state, 'ok');
+});
+
+await t('自分で作ったキャラ：バックアップに入り、入れ替えて戻しても残る', async () => {
+  const { listOwnChars } = await import('../src/db/ownChars');
+  const n = (await listOwnChars()).length;
+  assert.ok(n >= 1);
+  const { blob, manifest } = await buildBackupZip();
+  assert.equal(manifest.formatVersion, DATA_FORMAT_VERSION);
+  assert.equal(manifest.counts.ownChars, n);
+  const plan = await inspectBackup(blob);
+  assert.equal(plan.stores.ownChars.length, n);
+  await applyRestore(plan, 'replace');
+  assert.equal((await listOwnChars()).length, n);
+});
+
+await t('前の版（保存の版4）のデータに、自分で作ったキャラの置き場を足しても、今のデータは消えない', async () => {
+  const { openDB } = await import('idb');
+  const { listOwnChars } = await import('../src/db/ownChars');
+  // 前のテストで開いたままの接続が「新しい版が開かれた」の知らせで読み込み直そうとするので、テストでは何もしないようにする
+  (globalThis as { location?: unknown }).location ??= { reload() {} };
+  await resetConnection();
+  await new Promise<void>((ok, ng) => {
+    const r = indexedDB.deleteDatabase('manga-master-base');
+    r.onsuccess = () => ok();
+    r.onerror = () => ng(r.error);
+  });
+  // 0.51 までの作り（版4・ownChars なし）で作品を1つ入れておく
+  const old = await openDB('manga-master-base', 4, {
+    upgrade(d) {
+      for (const name of STORES) {
+        if (name === 'ownChars') continue;
+        const key = name === 'meta' ? 'key' : 'id';
+        const st = d.createObjectStore(name, { keyPath: key });
+        if (!['meta', 'works', 'trash', 'charSnapshots'].includes(name)) st.createIndex('workId', 'workId');
+        if (['candidates', 'adoptions', 'manuscripts', 'pageRefs'].includes(name)) st.createIndex('episodeId', 'episodeId');
+        if (name === 'works') st.createIndex('updatedAt', 'updatedAt');
+        if (name === 'trash') st.createIndex('deletedAt', 'deletedAt');
+      }
+    },
+  });
+  await old.put('works', { id: 'work_old', title: '前の版の作品', status: 'idea', nextAction: '', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' });
+  old.close();
+  const d = await db();
+  assert.ok(d.objectStoreNames.contains('ownChars'));
+  assert.equal((await getWork('work_old'))?.title, '前の版の作品');
+  assert.deepEqual(await listOwnChars(), []);
+  assert.equal((await d.get('meta', 'formatVersion'))?.value, DATA_FORMAT_VERSION);
+});
+
 console.log(`\n${passed} 件成功${process.exitCode ? '（失敗あり）' : ''}`);

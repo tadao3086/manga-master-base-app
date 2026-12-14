@@ -1,6 +1,6 @@
 import type { StoredImage } from '../lib/storedImage';
 // 保存データの形。形を変えたら DATA_FORMAT_VERSION を上げ、古いデータを読み替えて消えないようにする。
-export const DATA_FORMAT_VERSION = 12; // v12：ページごとの作画用の参考画像（pageRefs、1ページ10枚まで） / v2：話と案 / v3：作品の設計・章 / v4：正式版（manuscripts）・正式版の印（話の official）・公開済み（話の published） / v5：部分採用の記録（原稿版の baseManuscriptId・mergedFrom・partialProposalIds） / v6：決定事項の種類・理由・出典・履歴、受信箱の不採用リストと決定事項への登録日時 / v7：制作ルール（rules）・制作記憶（memories） / v8：制作依頼（requests）、案の依頼ID・参照版 / v9：完成原稿（案の種類 finalart。画像つき・ページごと3枚まで、正式版の原稿は作らない） / v10：作品の作画指示文（drawingGuide） / v11：案の画像は Blob ではなく元のデータ（StoredImage）で保存（iPhone で画像が「?」になる対策。古い Blob は起動時に移し替え）。どれも無くても読める
+export const DATA_FORMAT_VERSION = 13; // v13：この端末で作ったキャラ（ownChars。CHARACTER BASE を使わずに作るキャラ。追加のみ） / v12：ページごとの作画用の参考画像（pageRefs、1ページ10枚まで） / v2：話と案 / v3：作品の設計・章 / v4：正式版（manuscripts）・正式版の印（話の official）・公開済み（話の published） / v5：部分採用の記録（原稿版の baseManuscriptId・mergedFrom・partialProposalIds） / v6：決定事項の種類・理由・出典・履歴、受信箱の不採用リストと決定事項への登録日時 / v7：制作ルール（rules）・制作記憶（memories） / v8：制作依頼（requests）、案の依頼ID・参照版 / v9：完成原稿（案の種類 finalart。画像つき・ページごと3枚まで、正式版の原稿は作らない） / v10：作品の作画指示文（drawingGuide） / v11：案の画像は Blob ではなく元のデータ（StoredImage）で保存（iPhone で画像が「?」になる対策。古い Blob は起動時に移し替え）。どれも無くても読める
 
 /** すべての記録に共通する項目。id は固有ID（名前ではなくIDで参照する） */
 export interface Base {
@@ -135,6 +135,13 @@ export interface CharRef extends Base {
   note: string;
   nameAtLink: string; // 結んだときの名前（元が見つからないときの表示用）
   snapshotExportedAt: string; // 結んだときに参照していた写しの日時（どの版を見たか）
+}
+
+/** この端末で作ったキャラ（CHARACTER BASE を使わずに作る）。ID は own_ で始まり、キャラ参照（charRefs）からは CHARACTER BASE のキャラと同じように結ぶ */
+export interface OwnChar extends Base {
+  name: string;
+  look: string; // 見た目の特徴
+  memo: string; // ひとことメモ（性格・口ぐせなど）
 }
 
 /** 伏線 */
@@ -281,6 +288,7 @@ export const STORES = [
   'requests', // 制作依頼
   'rules', // 制作ルール
   'charSnapshots', // CHARACTER BASE から読み込んだ写し（読み取り専用）
+  'ownChars', // この端末で作ったキャラ（CHARACTER BASE を使わずに、MANGA MASTER BASE の中で作るキャラ）
   'charRefs', // キャラクター参照（作品・話 → キャラの安定ID）
   'pageRefs', // ページごとの作画用の参考画像（図解・資料など。ChatGPT に一緒に渡す）
   'aiPermissions', // AI権限
@@ -305,6 +313,7 @@ export const STORE_LABEL: Record<StoreName, string> = {
   requests: 'AIへの制作依頼',
   rules: '制作ルール',
   charSnapshots: 'キャラ参照の写し',
+  ownChars: 'この端末で作ったキャラ',
   charRefs: 'キャラクター参照',
   aiPermissions: 'AI権限',
   trash: '一時保管',

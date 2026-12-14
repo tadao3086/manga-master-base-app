@@ -19,6 +19,8 @@ AI（ChatGPT・Claude など）といっしょにマンガを作るための、3
 
 顔を描かない、どんな話にも使える役者キャラが2人、最初から入っています。CHARACTER BASE には設定画つきで、MANGA MASTER BASE では登場キャラとして、MANGA BLOCKING ではキャラ登録のボタン1つで使えます。自分のキャラを作る前の練習にも、そのまま主役にもどうぞ。
 
+自分のキャラは、MANGA MASTER BASE の作品の画面の「登場キャラ」→「＋ キャラを追加」→「＋ 新しく作る」で、名前と見た目の特徴を入れるだけでも作れます（CHARACTER BASE を使わなくても大丈夫です）。
+
 マンガづくりの流れは、キャラ（CHARACTER BASE）→ ストーリー・テキストネーム（MANGA MASTER BASE）→ 画像ネーム（MANGA BLOCKING）→ 作画（外の画像生成AI）→ 採用（MANGA MASTER BASE）の5段です。
 
 ## コースを選ぶ

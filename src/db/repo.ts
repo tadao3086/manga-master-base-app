@@ -52,10 +52,10 @@ export async function listTrash(): Promise<TrashItem[]> {
 
 export async function restoreTrash(id: string): Promise<void> {
   const d = await db();
-  const tx = d.transaction(['trash', 'works', 'episodes', 'candidates', 'adoptions', 'chapters', 'manuscripts', 'charRefs', 'foreshadows', 'timeline', 'sources', 'decisions', 'rules', 'memories', 'requests'], 'readwrite');
+  const tx = d.transaction(['trash', 'works', 'episodes', 'candidates', 'adoptions', 'chapters', 'manuscripts', 'charRefs', 'ownChars', 'foreshadows', 'timeline', 'sources', 'decisions', 'rules', 'memories', 'requests'], 'readwrite');
   const item = (await tx.objectStore('trash').get(id)) as TrashItem | undefined;
   if (!item) throw new Error('一時保管に見つかりません。');
-  if (['works', 'candidates', 'chapters', 'charRefs', 'foreshadows', 'timeline', 'sources', 'decisions', 'rules', 'memories', 'requests'].includes(item.store)) {
+  if (['works', 'candidates', 'chapters', 'charRefs', 'ownChars', 'foreshadows', 'timeline', 'sources', 'decisions', 'rules', 'memories', 'requests'].includes(item.store)) {
     const rec = item.record as { id: string; workId?: string; episodeId?: string };
     if (await tx.objectStore(item.store).get(rec.id)) throw new Error('同じIDの記録がすでにあります。');
     if (item.store === 'candidates' && !(await tx.objectStore('episodes').get(rec.episodeId!)))

@@ -45,7 +45,7 @@ export function thisDevice(): DeviceInfo {
 
 // ---------------- 作品1つ分を集める ----------------
 /** 作品に属さない記録（作品をまたいで使うもの）。上書き・別の作品のどちらでも消さず、IDも変えない */
-const SHARED: StoreName[] = ['charSnapshots'];
+const SHARED: StoreName[] = ['charSnapshots', 'ownChars'];
 /** 送らないもの（端末ごとの情報・一時保管） */
 const SKIP: StoreName[] = ['trash', 'meta', 'aiPermissions'];
 
@@ -67,10 +67,14 @@ export async function collectWork(workId: string): Promise<Record<StoreName, unk
       // キャラの名前・設定を出すための写し。いちばん新しい1つだけ
       const latest = [...rows].sort((a, b) => String(b.exportedAt ?? b.createdAt ?? '').localeCompare(String(a.exportedAt ?? a.createdAt ?? '')))[0];
       out[s] = latest ? [latest] : [];
-    } else if (s === 'rules') out[s] = rows.filter((r) => r.workId === workId || r.workId == null);
+    } else if (s === 'ownChars') out[s] = rows; // この作品の登場キャラに入っているものだけを、下で残す
+    else if (s === 'rules') out[s] = rows.filter((r) => r.workId === workId || r.workId == null);
     else out[s] = rows.filter((r) => r.workId === workId);
   }
   if (!out.works.length) throw new Error('作品が見つかりません（削除された可能性があります）。');
+  // この端末で作ったキャラは、この作品の登場キャラに入っているものだけ送る
+  const used = new Set((out.charRefs as Row[]).map((r) => r.characterId));
+  out.ownChars = (out.ownChars as Row[]).filter((r) => used.has(r.id));
   return out;
 }
 

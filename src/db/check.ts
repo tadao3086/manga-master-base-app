@@ -1,6 +1,7 @@
 // 整合性チェック（アプリが機械的に調べる）。見つけたことを並べるだけで、自動では直さない。
 import { db } from './db';
 import { latestSnapshot } from './charbase';
+import { isOwnChar } from './ownChars';
 import { resolveRef } from './charrefs';
 import { slot } from './official';
 import { foreshadowWarnings } from './story';
@@ -120,7 +121,8 @@ export async function checkWork(workId: string): Promise<Issue[]> {
     const at = r.episodeId ? epById.get(r.episodeId) : null;
     const href = r.episodeId ? `/episodes/${r.episodeId}` : `/works/${workId}`;
     if (r.episodeId && !at) add('warn', 'キャラ', `「${v.name}」：登場する話が見つかりません`, `/works/${workId}`);
-    if (v.state === 'missing') add('warn', 'キャラ', `「${v.name}」：いまの CHARACTER BASE の写しにいません（消えたか、別の写しです）`, href);
+    if (v.state === 'missing')
+      add('warn', 'キャラ', isOwnChar(r.characterId) ? `「${v.name}」：自分で作ったキャラが消されています（設定の一時保管から戻せます）` : `「${v.name}」：いまの CHARACTER BASE の写しにいません（消えたか、別の写しです）`, href);
     if (v.state === 'cbTrash') add('warn', 'キャラ', `「${v.name}」：CHARACTER BASE 側で削除（ゴミ箱）されています`, href);
     if (v.variantName === '（見つからない派生）') add('warn', 'キャラ', `「${v.name}」：選んだ派生デザインが見つかりません`, href);
     if (v.worldName === '（見つからない世界線）') add('warn', 'キャラ', `「${v.name}」：選んだ世界線が見つかりません`, href);
