@@ -8,8 +8,6 @@ import { BigImage } from './EpisodeView';
 import { diffLines, getOfficial, isPartial, restoreVersion, saveOfficialEdit, type OfficialView } from '../db/official';
 import { CompareModal, MergeEditor, makeSources, type MergeStart } from './Compare';
 import { REASON_LABEL, type Manuscript } from '../db/types';
-import { makeTemplate } from '../lib/intake';
-import { getWork } from '../db/repo';
 import { createRequest } from '../db/requests';
 
 /** ページの中の切り替え：テキストネーム／画像ネーム／完成原稿 */
@@ -132,29 +130,12 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
           }
         }}
       >
-        ➚ {page === null ? 'この話のストーリー' : `このページの${KIND_LABEL[kind]}`}をAIに頼む（引き継ぎ資料つき）
+        ① {page === null ? 'この話のストーリー' : `このページの${KIND_LABEL[kind]}`}をAIに頼む（引き継ぎ資料つき）
       </button>}
 
-      <div className="section-row">
-        <h3 className="section-label">AIの案</h3>
-        <button
-          className="link-btn"
-          onClick={async () => {
-            const w = await getWork(ep.workId);
-            const text = makeTemplate({ workId: ep.workId, workTitle: w?.title ?? '', episodeId: ep.id, episodeNumber: ep.number, page, kind });
-            try {
-              await navigator.clipboard.writeText(text);
-              toast('このページ用のテンプレートをコピーしました。AIへの依頼文に貼ってください');
-            } catch {
-              toast('コピーできませんでした', 'error');
-            }
-          }}
-        >
-          AIに頼む用テンプレートをコピー
-        </button>
-      </div>
+      <h3 className="section-label">AIの案</h3>
       <button className="btn primary wide" onClick={() => setAdding(true)}>
-        ＋ AIの案を追加
+        {kind === 'finalart' ? '＋ AIの案を追加' : '② 返ってきた答えを貼る'}
       </button>
       {sources.length >= 2 && (
         <div className="row-btns left">
@@ -169,7 +150,7 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
 
       {visible.length === 0 && (
         <Card>
-          <p className="muted">まだ案がありません。AIの出力を貼り付けて追加してください。</p>
+          <p className="muted">{kind === 'finalart' ? 'まだ案がありません。AIの出力を貼り付けて追加してください。' : 'まだ案がありません。①でAIに頼み、返ってきた答えを②で貼ってください。'}</p>
         </Card>
       )}
 
@@ -181,12 +162,6 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
           base={p.baseVersionId ? { no: data.official?.versions.find((v) => v.id === p.baseVersionId)?.no ?? null, isCurrent: p.baseVersionId === current?.id } : null}
           onStatus={(s) => change(p, s)} onOpenImage={() => setBig(p)} onDelete={() => setDeleting(p)} onSaved={reload} />
       ))}
-
-      {visible.length > 0 && (
-        <button className="btn wide" onClick={() => setAdding(true)}>
-          ＋ 他のAIの案を追加
-        </button>
-      )}
 
       {rejectedCount > 0 && (
         <button className="link-btn" onClick={() => setShowRejected((v) => !v)}>

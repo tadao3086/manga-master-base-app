@@ -97,7 +97,7 @@ for (const [label, width, height] of [
   ok(/\/episodes\//.test(page.url()), '話を追加すると、その話の画面が開く');
   await page.getByRole('button', { name: '1ページのテキストネーム' }).click();
   for (const [ai, text] of [['ChatGPT', '1コマ目：教室。パペットマン「今日こそ言うんだ…！」'], ['Claude', '1コマ目：廊下。パペットマンは拳を握る（セリフなし）']]) {
-    await page.getByRole('button', { name: ai === 'ChatGPT' ? '＋ AIの案を追加' : '＋ 他のAIの案を追加' }).click();
+    await page.getByRole('button', { name: '② 返ってきた答えを貼る' }).click();
     await page.getByRole('radio', { name: ai, exact: true }).click();
     await page.locator('.modal textarea').first().fill(text);
     await page.getByRole('button', { name: '追加する' }).click();
@@ -140,7 +140,7 @@ for (const [label, width, height] of [
   await page.screenshot({ path: `${OUT}/${tag}-6-slot.png`, fullPage: true });
   // 画像ネーム
   await page.getByRole('tab', { name: '画像ネーム' }).click();
-  await page.getByRole('button', { name: '＋ AIの案を追加' }).click();
+  await page.getByRole('button', { name: '② 返ってきた答えを貼る' }).click();
   await page.getByRole('radio', { name: 'その他' }).click();
   await page.getByLabel('AIの名前').fill('ChatGPT Image');
   await page.locator('.modal textarea').first().fill('白黒マンガ、窓際のパペットマンが拳を握る、正面アップ');
@@ -485,7 +485,7 @@ for (const [label, width, height] of [
   await page.locator('.inbox-item', { hasText: '校庭のシーン' }).getByRole('button', { name: '案を見る' }).click();
   await page.locator('section.prop', { hasText: 'Gemini' }).getByText('検討中').waitFor();
   ok(true, '受信箱から登録した案は「検討中」で、正式版は変わらない');
-  await page.getByRole('button', { name: 'AIに頼む用テンプレートをコピー' }).waitFor();
+  await page.getByRole('button', { name: /をAIに頼む（引き継ぎ資料つき）/ }).waitFor();
 
   // 画像ネームの下書き（設計メモ）：受信箱で中身を見て、MANGA BLOCKING用のファイルを保存
   const draftJson = readFileSync(new URL('./fixtures/name-draft-test-ep1.json', import.meta.url), 'utf8');
@@ -557,7 +557,7 @@ for (const [label, width, height] of [
   ok(true, '検索結果を押すと、その案の画面へ移動する');
 
   // 比べる・部分採用・まとめ直し（いまは 第1話 2ページ テキストネーム の画面）
-  await page.getByRole('button', { name: '＋ 他のAIの案を追加' }).click();
+  await page.getByRole('button', { name: '② 返ってきた答えを貼る' }).click();
   await page.getByRole('radio', { name: 'Claude', exact: true }).click();
   await page.locator('.modal textarea').first().fill('2ページ目：校庭のシーン\n3コマ目：桜が散る\n4コマ目：チャイム');
   await page.getByRole('button', { name: '追加する' }).click();
