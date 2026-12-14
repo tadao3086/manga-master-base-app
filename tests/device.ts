@@ -142,4 +142,27 @@ await t('箱の一覧：かけらを作品ごとにまとめ、自分が送っ�
   assert.equal(b.mine, true);
 });
 
+// ---- 自分で作ったキャラも一緒に移る ----
+await otherDevice();
+await t('自分で作ったキャラ：登場キャラに入っているものだけ一緒に移り、別の作品として入れてもIDは変わらない', async () => {
+  const { createOwnChar, listOwnChars } = await import('../src/db/ownChars');
+  const { addCharRef, listCharRefs } = await import('../src/db/charrefs');
+  const { latestSnapshot } = await import('../src/db/charbase');
+  const used = await createOwnChar({ name: 'ハナ（テスト）', look: '丸めがね', image: { type: 'image/png', size: 3, bytes: new Uint8Array([5, 6, 7]).buffer } });
+  await createOwnChar({ name: '使っていないキャラ（テスト）' });
+  const w2 = await createWork('キャラを移すテスト');
+  await addCharRef(w2.id, null, (await latestSnapshot())!, { characterId: used.id, role: '主人公' });
+  const s = await collectWork(w2.id);
+  assert.deepEqual((s.ownChars as { id: string }[]).map((r) => r.id), [used.id], '使っているキャラだけ');
+  const text = (await pack(w2.id)).join('');
+  await otherDevice();
+  await applyReceived(await planFromText(text), 'new', 'iPhone');
+  assert.deepEqual((await listOwnChars()).map((c) => c.name), ['ハナ（テスト）']);
+  assert.deepEqual([...new Uint8Array((await listOwnChars())[0].image!.bytes)], [5, 6, 7], '画像も一緒に移る');
+  // 同じ作品を別の作品としてもう一度入れても、キャラは1人のまま・同じキャラを指す
+  const copy = await applyReceived(await planFromText(text), 'copy', 'iPhone');
+  assert.equal((await listOwnChars()).length, 1);
+  assert.equal((await listCharRefs(copy.workId))[0].characterId, used.id);
+});
+
 console.log(`  ${passed}件 OK`);

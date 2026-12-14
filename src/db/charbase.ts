@@ -4,6 +4,7 @@
 import { db, newId, now } from './db';
 import { listEntries, readText, ZipError } from '../lib/zipread';
 import { builtinSnapshot } from '../lib/puppets';
+import { listOwnChars, withOwnChars } from './ownChars';
 
 /** 読み込みに対応している CHARACTER BASE のデータ形式（2026-12-02 確認：v1.2.0 の形式は 2） */
 export const SUPPORTED_CB_FORMATS = [1, 2];
@@ -202,11 +203,14 @@ export async function listSnapshots(): Promise<CbSnapshot[]> {
   return all.sort((a, b) => b.importedAt.localeCompare(a.importedAt));
 }
 
-/** いま参照に使う写し（全データのバックアップのうち、作られた日時が一番新しいもの。なければ最初から入っているキャラ） */
+/** いま参照に使う写し（全データのバックアップのうち、作られた日時が一番新しいもの。なければ最初から入っているキャラ）。
+ *  この端末で作ったキャラも混ぜて返す（保存してある写しは変えない） */
 export async function latestSnapshot(): Promise<CbSnapshot | null> {
-  const all = (await listSnapshots()).filter((s) => s.kind === 'full');
+  const [snaps, own] = await Promise.all([listSnapshots(), listOwnChars()]);
+  const all = snaps.filter((s) => s.kind === 'full');
   // まだ読み込んでいないときは、最初から入っているキャラ（パペットマン）を選べるようにする
-  return all.sort((a, b) => b.exportedAt.localeCompare(a.exportedAt))[0] ?? builtinSnapshot();
+  const base = all.sort((a, b) => b.exportedAt.localeCompare(a.exportedAt))[0] ?? builtinSnapshot();
+  return withOwnChars(base, own);
 }
 
 /** 写しを消す（CHARACTER BASE 本体には影響しない。ZIPを読み込めばいつでも作り直せる） */

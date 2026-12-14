@@ -3,7 +3,7 @@ import { DATA_FORMAT_VERSION, STORES, type StoreName } from './types';
 
 // 作品データの保存先。ログイン情報・端末の設定は別のDB（device.ts）に置き、バックアップに含めない
 export const DB_NAME = 'manga-master-base';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 let dbp: Promise<IDBPDatabase> | null = null;
 let conn: IDBPDatabase | null = null; // 開き終わった接続（使えるか確かめるため）
@@ -75,7 +75,7 @@ export function db(): Promise<IDBPDatabase> {
             if (name === 'meta') ensure(name, 'key');
             else if (name === 'works') ensure(name, 'id', ['updatedAt']);
             else if (name === 'trash') ensure(name, 'id', ['deletedAt']);
-            else if (name === 'charSnapshots') ensure(name, 'id');
+            else if (name === 'charSnapshots' || name === 'ownChars') ensure(name, 'id');
             else ensure(name, 'id', ['workId']);
           }
         }
@@ -91,6 +91,10 @@ export function db(): Promise<IDBPDatabase> {
         if (oldVersion < 4) {
           // ページごとの作画用の参考画像
           ensure('pageRefs', 'id', ['workId', 'episodeId']);
+        }
+        if (oldVersion < 5) {
+          // この端末で作ったキャラ（今あるデータはそのまま。置き場を足すだけ）
+          ensure('ownChars', 'id');
         }
         tx.objectStore('meta').put({ key: 'formatVersion', value: DATA_FORMAT_VERSION });
       },

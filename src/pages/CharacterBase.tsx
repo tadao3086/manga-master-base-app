@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { CbImportError, deleteSnapshot, latestSnapshot, listSnapshots, parseCharacterBaseText, parseCharacterBaseZip, saveSnapshot, type CbSnapshot } from '../db/charbase';
 import { navigate } from '../lib/router';
 import { BUILTIN_SNAPSHOT_ID } from '../lib/puppets';
+import { isOwnChar } from '../db/ownChars';
 import { Card, Confirm, fmtDate, toast, useAsync } from '../components/ui';
 
 /** 設定画面に置く「CHARACTER BASE 連携」カード */
@@ -203,7 +204,7 @@ export default function CharactersPage() {
     <div className="stack">
       {data.id === BUILTIN_SNAPSHOT_ID ? (
         <p className="muted small">
-          最初から入っているキャラ「パペットマン」です（顔を描かない、どんな話にも使える役者キャラ）。設定画は CHARACTER BASE に入っています。自分のキャラを使うときは、CHARACTER BASE でキャラをコピーして貼り付けてください（設定 → CHARACTER BASE 連携）。
+          最初から入っているキャラ「パペットマン」（顔を描かない、どんな話にも使える役者キャラ）と、自分で作ったキャラです。自分のキャラは、作品の画面の「登場キャラ」→「＋ キャラを追加」→「＋ 新しく作る」で作れます。CHARACTER BASE を使っているときは、キャラをコピーして貼り付けると、そのキャラも選べます（設定 → CHARACTER BASE 連携）。
         </p>
       ) : (
         <p className="muted small">
@@ -221,6 +222,7 @@ export default function CharactersPage() {
                 {c.name}
                 {c.deletedAt && <span className="chip chip-none">ごみ箱</span>}
                 {c.isSample && <span className="chip chip-none">サンプル</span>}
+                {isOwnChar(c.id) && <span className="chip chip-none">自分で作った</span>}
               </span>
               {variants.length > 0 && <span className="list-sub">派生：{variants.map((v) => v.name || '（名前なし）').join('・')}</span>}
               {works.length > 0 && <span className="list-sub">作品：{works.join('・')}</span>}
