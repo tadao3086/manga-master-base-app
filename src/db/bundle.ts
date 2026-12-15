@@ -2,7 +2,7 @@
 import { db } from './db';
 import { latestSnapshot } from './charbase';
 import { refSettings, resolveRef } from './charrefs';
-import { CB_FIELD_LABEL, CB_FIELD_ORDER } from '../lib/cbFields';
+import { CB_FIELD_LABEL, CB_FIELD_ORDER, OUTFIT_NOTE } from '../lib/cbFields';
 import { BUNDLE_VERSION, type WorkBundle } from '../lib/bundle';
 import type { CharRef, Decision, Episode, Foreshadow, Manuscript, Memory, Rule, TimelineEvent, Work } from './types';
 
@@ -59,7 +59,7 @@ export async function buildBundle(workId: string): Promise<WorkBundle> {
           worldName: v.worldName,
           settings: refSettings(ref, snap)
             .sort((a, b) => order(a.fieldKey) - order(b.fieldKey))
-            .map((s) => ({ label: CB_FIELD_LABEL[s.fieldKey] ?? snap?.customFieldLabels?.[s.fieldKey] ?? s.fieldKey, value: s.value, draft: s.status !== 'confirmed' })),
+            .map((s) => ({ label: (CB_FIELD_LABEL[s.fieldKey] ?? snap?.customFieldLabels?.[s.fieldKey] ?? s.fieldKey) + (OUTFIT_NOTE[s.fieldKey] ?? ''), value: s.value, draft: s.status !== 'confirmed' })),
         };
       }),
     castSnapshotAt: snap?.exportedAt ?? null,

@@ -29,6 +29,7 @@ export interface DraftFigure {
   facing?: 'left' | 'right'; // 斜め・横・斜め後ろのとき、画面のどちらを向くか（既定 right）
   shot?: 'full' | 'upper' | 'face' | 'extreme'; // 写す範囲（既定 full）
   size?: number; // 大きさの倍率（既定 1。全身のときだけ使う。0.3〜2）
+  outfit?: string; // このコマでの服装（0.57.0〜。テキストネームの「服装：」の行から。基本衣装なら省く）。MANGA BLOCKINGの補助情報シートに出る
 }
 export interface DraftPart {
   who?: string | null;
@@ -125,6 +126,7 @@ export function checkDraft(raw: unknown): { draft: NameDraft; problems: string[]
             if (!POSES.some((x) => x.id === f.pose)) problems.push(`${at}：ポーズ「${f.pose}」はありません。`);
             if (f.view && !VIEWS.includes(f.view)) problems.push(`${at}：view「${f.view}」は使えません（${VIEWS.join('／')}）。`);
             if (f.who !== null && f.who !== undefined && !chars.has(f.who)) problems.push(`${at}：人物のキャラID「${f.who}」が characters にありません。`);
+            if (f.outfit !== undefined && f.outfit !== null && typeof f.outfit !== 'string') problems.push(`${at}：人物の outfit は文字で書いてください。`);
           }
           for (const pt of p.parts ?? []) {
             if (!PART_KINDS.some((k) => k.id === pt.kind)) problems.push(`${at}：パーツ「${pt.kind}」はありません。`);
@@ -250,6 +252,7 @@ function placeMembers(doc: ProjectDoc, pageId: string, _panelId: string, box: { 
     setPose(doc, id, f.pose);
     const fig = doc.figures[id];
     if (f.facing === 'left' && fig.view !== 'front' && fig.view !== 'back') updateFigure(doc, id, { flipX: true });
+    if (typeof f.outfit === 'string' && f.outfit.trim()) updateFigure(doc, id, { outfit: f.outfit.trim().slice(0, 80) });
     if (f.shot && f.shot !== 'full') {
       composeFigure(doc, id, f.shot);
       const target = at(f.x, f.y);
@@ -316,7 +319,8 @@ export function draftGuide(): string {
     '- rows は上の段から順に。height は段の高さの比。panels は読む順（右から左）に並べ、width は幅の比。',
     '- コマ：{"note":"何を描くコマか","camera":"high など（任意）","figures":[…],"parts":[…],"bubbles":[…]}',
     '- 座標 x・y はコマの中の割合（左上0・右下1）。人物の x・y は体の中心あたり。',
-    '- 人物：{"who":"A"（モブは null）,"x":0.5,"y":0.6,"pose":"stand","view":"side","facing":"left","shot":"full","size":1}',
+    '- 人物：{"who":"A"（モブは null）,"x":0.5,"y":0.6,"pose":"stand","view":"side","facing":"left","shot":"full","size":1,"outfit":"パジャマ（水色のしましま上下）"}',
+    '  - outfit：このコマでの服（任意）。MANGA BLOCKINGの補助情報シートの「服装」の行になる。基本衣装なら省く。',
     '  - shot：full（全身）／upper（上半身）／face（顔のアップ）／extreme（超アップ）。size は全身のときの大きさの倍率（0.3〜2）。',
     '  - facing：斜め・横・斜め後ろのとき、画面の left／right のどちらを向くか。',
     '- パーツ（体の一部のアップ）：{"who":"A","kind":"hand-grab","x":0.5,"y":0.6}',

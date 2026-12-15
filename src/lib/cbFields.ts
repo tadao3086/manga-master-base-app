@@ -31,6 +31,7 @@ export const CB_FIELD_LABEL: Record<string, string> = {
   bodyType: '体型',
   headRatio: '頭身',
   outfit: '基本衣装',
+  outfitVariations: '服装のバリエーション',
   accessory: 'アクセサリー',
   extra: '動物耳・尻尾・角など',
   silhouette: 'シルエットの特徴',
@@ -73,3 +74,24 @@ export const CB_FIELD_LABEL: Record<string, string> = {
 };
 export const CB_FIELD_ORDER = Object.keys(CB_FIELD_LABEL);
 export const CB_STATUS_LABEL: Record<string, string> = { confirmed: '確定', draft: '仮', unset: '未設定', old: '古い' };
+
+/**
+ * AIへの資料で、目印と服の使い分けを見出しに添える（0.57.0・整合性チェック第2段階）。
+ * いつもの目印＝どのページでも描くもの。服は場面で着替えるので、テキストネームの「服装：」の行で決める。
+ */
+export const OUTFIT_NOTE: Record<string, string> = {
+  mustKeep: '（いつもの目印：どのコマでも描く）',
+  outfit: '（基本の服装：服装の指定がないコマ）',
+  outfitVariations: '（着替え：テキストネームの「服装：」で指定したコマだけ）',
+};
+
+/** テキストネームの「服装」の行の決まり（テキストネーム・整合性チェック・画像ネームの下書きの依頼に入れる） */
+export function outfitGuide(): string {
+  return [
+    '## 服装の書き方（テキストネーム）',
+    '- キャラの「作画時に必ず維持する特徴」は、いつもの目印です。どのコマでも描きます。服は目印に入れません。',
+    '- 服は場面で変わります。各ページの最初のコマと、服が変わるコマに「服装：パパ＝パジャマ／ミオ＝制服」のような行を1つ書きます。服の名前は「服装のバリエーション」の名前を使い、無いときは見た目を短く書きます。',
+    '- 服装の行がないコマは、前のコマの服装が続きます。「基本衣装」のときは「服装：パパ＝基本」と書きます。',
+    '- エプロンのような、その場面だけの服を、全部のコマやページに書かないでください。',
+  ].join('\n');
+}
