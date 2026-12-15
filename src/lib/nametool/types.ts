@@ -113,6 +113,8 @@ export interface Figure {
   panelFixed?: boolean;
   /** このコマでの服装（MANGA BLOCKING 1.31.0〜。例：パジャマ（水色のしましま上下））。空なら基本の服（参照画像） */
   outfit?: string;
+  /** このコマでだれを見ているか（MANGA BLOCKING 1.32.0〜）。見る相手のキャラID、または 'reader'（読者を見る）。MANGA MASTER BASE の下書きから入る */
+  lookAt?: string;
 }
 
 export interface Bubble {
