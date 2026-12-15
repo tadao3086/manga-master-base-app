@@ -40,6 +40,7 @@ import { parseReturnFile } from '../src/lib/nameReturn';
 import { NAMETOOL_AI, NAMETOOL_AI_OLD, importNameReturn, planNameImport } from '../src/db/nameImport';
 import { serverItemToText } from '../src/lib/aiInbox';
 import { DraftError, draftGuide, draftToNameToolFile, shortTail } from '../src/lib/nameDraft';
+import { OUTFIT_NOTE, outfitGuide } from '../src/lib/cbFields';
 import { migrateProject as migrateNameTool } from '../src/lib/nametool/migrate';
 import { buildDrawingText, pickInstructions } from '../src/lib/drawingKit';
 import { normalize, searchDocs } from '../src/lib/search';
@@ -1574,6 +1575,22 @@ await t('画像ネームの設計メモ：MANGA BLOCKINGの読み込みと同じ
   assert.deepEqual(shortTail({ x: 0, y: 0, w: 100, h: 140 }, { x: 120, y: 70 }), { x: 120, y: 70 }, 'もともと短いときはそのまま');
   // ```json で囲まれていても読める
   assert.equal(draftToNameToolFile('```json\n' + raw + '\n```', 'x').doc.pageOrder.length, 2);
+});
+
+await t('服装（0.57.0）：いつもの目印と着替えを分け、コマの服装は補助情報シートに出る', async () => {
+  // 引き継ぎ資料の項目名に、目印・基本・着替えの使い分けが付く
+  assert.ok(OUTFIT_NOTE.mustKeep.includes('どのコマでも'));
+  assert.ok(OUTFIT_NOTE.outfitVariations.includes('服装：'));
+  assert.ok(outfitGuide().includes('服装：パパ＝パジャマ'));
+  // 設計メモの人物の outfit は、MANGA BLOCKINGのファイルと補助情報シートに入る
+  const raw = { format: 'mmb-name-draft', version: 1, characters: [{ id: 'A', name: 'パパ', look: '丸メガネ' }], pages: [{ page: 1, rows: [{ panels: [{ figures: [{ who: 'A', x: 0.5, y: 0.6, pose: 'stand', outfit: 'パジャマ（水色のしましま上下）' }] }, { figures: [{ who: 'A', x: 0.5, y: 0.6, pose: 'stand' }] }] }] }] };
+  const r = draftToNameToolFile(raw, '服装テスト');
+  const back = migrateNameTool(JSON.parse(r.file));
+  assert.deepEqual(Object.values(back.figures).map((f) => f.outfit ?? '').sort(), ['', 'パジャマ（水色のしましま上下）']);
+  assert.equal(r.notes[0].split('\n').filter((l) => l.startsWith('・服装：')).length, 1);
+  assert.ok(r.notes[0].includes('・服装：A（パパ）＝パジャマ（水色のしましま上下）'), r.notes[0]);
+  assert.ok(draftGuide().includes('"outfit"'));
+  assert.throws(() => draftToNameToolFile({ ...raw, pages: [{ page: 1, rows: [{ panels: [{ figures: [{ who: 'A', x: 0.5, y: 0.5, pose: 'stand', outfit: 3 }] }] }] }] }, 'x'), DraftError);
 });
 
 await t('画像ネームの設計メモ：知らないポーズ・話者などは、日本語でまとめて知らせる', async () => {

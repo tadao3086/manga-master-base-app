@@ -111,6 +111,8 @@ export interface Figure {
   locked: boolean;
   /** 所属コマを手動で決めた（動かしても自動で変えない） */
   panelFixed?: boolean;
+  /** このコマでの服装（MANGA BLOCKING 1.31.0〜。例：パジャマ（水色のしましま上下））。空なら基本の服（参照画像） */
+  outfit?: string;
 }
 
 export interface Bubble {
