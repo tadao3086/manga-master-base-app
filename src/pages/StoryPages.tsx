@@ -1,3 +1,4 @@
+import { SHOW_DECISIONS_AND_MEMORY } from '../lib/features';
 import { checkWork } from '../db/check';
 import { listMemories } from '../db/memories';
 import { listRules } from '../db/rules';
@@ -465,15 +466,17 @@ export function StoryLinks({ workId }: { workId: string }) {
             ›
           </span>
         </button>
-        <button className="slot-row" onClick={() => navigate(`/works/${workId}/decisions`)}>
-          <span className="slot-name">決定事項</span>
-          <span className={undecided ? 'chip chip-considering' : 'chip chip-none'}>
-            未決 {undecided}・次の作業 {next}
-          </span>
-          <span className="chev" aria-hidden>
-            ›
-          </span>
-        </button>
+        {SHOW_DECISIONS_AND_MEMORY && (
+          <button className="slot-row" onClick={() => navigate(`/works/${workId}/decisions`)}>
+            <span className="slot-name">決定事項</span>
+            <span className={undecided ? 'chip chip-considering' : 'chip chip-none'}>
+              未決 {undecided}・次の作業 {next}
+            </span>
+            <span className="chev" aria-hidden>
+              ›
+            </span>
+          </button>
+        )}
         <button className="slot-row" onClick={() => navigate(`/works/${workId}/check`)}>
           <span className="slot-name">整合性チェック</span>
           <span className={data?.warn ? 'chip chip-considering' : 'chip chip-none'}>{data?.warn ? `要確認 ${data.warn}` : '要確認なし'}</span>
@@ -481,13 +484,15 @@ export function StoryLinks({ workId }: { workId: string }) {
             ›
           </span>
         </button>
-        <button className="slot-row" onClick={() => navigate(`/works/${workId}/memory`)}>
-          <span className="slot-name">制作記憶</span>
-          <span className={data?.waiting ? 'chip chip-considering' : 'chip chip-none'}>{data?.waiting ? `承認待ち ${data.waiting}` : `${data?.mems ?? 0}件`}</span>
-          <span className="chev" aria-hidden>
-            ›
-          </span>
-        </button>
+        {SHOW_DECISIONS_AND_MEMORY && (
+          <button className="slot-row" onClick={() => navigate(`/works/${workId}/memory`)}>
+            <span className="slot-name">制作記憶</span>
+            <span className={data?.waiting ? 'chip chip-considering' : 'chip chip-none'}>{data?.waiting ? `承認待ち ${data.waiting}` : `${data?.mems ?? 0}件`}</span>
+            <span className="chev" aria-hidden>
+              ›
+            </span>
+          </button>
+        )}
         <button className="slot-row" onClick={() => navigate(`/works/${workId}/rules`)}>
           <span className="slot-name">制作ルール</span>
           <span className="chip chip-none">{data?.rules ?? 0}件</span>

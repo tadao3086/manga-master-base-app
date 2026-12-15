@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { listTrash, purgeTrash, restoreTrash } from '../db/repo';
+import { listTrash, loadDashboard, purgeTrash, restoreTrash } from '../db/repo';
 import { requestPersist } from '../db/db';
 import { DATA_FORMAT_VERSION, STORE_LABEL, type TrashItem } from '../db/types';
 import { checkServerVersion } from '../lib/update';
@@ -29,6 +29,7 @@ export default function Settings() {
   const [usage, setUsage] = useState<string>('—');
   const [server, setServer] = useState<string>('未確認');
   const trash = useAsync(listTrash);
+  const dash = useAsync(loadDashboard);
   const [purging, setPurging] = useState<TrashItem | null>(null);
   const [askLogout, setAskLogout] = useState(false);
 
@@ -49,6 +50,38 @@ export default function Settings() {
 
   return (
     <div className="stack">
+      {/* 0.54.0：ホームにあった「保存の状態」をここへ移し、「この端末への保存」とまとめた（2026-12-15 本人の希望） */}
+      <Card title="保存の状態">
+        <dl className="kv">
+          <dt>この端末への保存</dt>
+          <dd>
+            自動保存 ON（この端末の中に保存）
+            {persisted === true && <span className="ok-text">（消されにくい設定 済）</span>}
+            {persisted === false && <span className="warn-text">（ホーム画面に追加して使うと安定します）</span>}
+          </dd>
+          <dt>使用量</dt>
+          <dd>{usage}</dd>
+          <dt>キャラ参照</dt>
+          <dd>
+            {dash.data?.charSnapshotAt ? (
+              <button className="link-btn" onClick={() => navigate('/characters')}>
+                {fmtDate(dash.data.charSnapshotAt)} 時点のキャラ
+              </button>
+            ) : (
+              <span className="muted">まだ読み込んでいません（下の「CHARACTER BASE 連携」から）</span>
+            )}
+          </dd>
+          <dt>クラウド同期</dt>
+          <dd>
+            <span className="muted">使っていません（この端末だけに保存）</span>
+          </dd>
+          <dt>バックアップ</dt>
+          <dd>{dash.data ? (dash.data.lastBackupAt ? fmtDate(dash.data.lastBackupAt) : 'まだありません（下の「バックアップ（ZIP）」から）') : '—'}</dd>
+          <dt>一時保管</dt>
+          <dd>{trash.data?.length ?? 0}件</dd>
+        </dl>
+      </Card>
+
       <Card title="アプリの版">
         <dl className="kv">
           <dt>版</dt>
@@ -65,16 +98,6 @@ export default function Settings() {
         </button>
       </Card>
 
-      <Card title="この端末への保存">
-        <dl className="kv">
-          <dt>保存先</dt>
-          <dd>この端末の中（IndexedDB）</dd>
-          <dt>消されにくい設定</dt>
-          <dd>{persisted === true ? '済' : persisted === false ? '未（ホーム画面に追加して使うと安定します）' : '確認中／非対応'}</dd>
-          <dt>使用量</dt>
-          <dd>{usage}</dd>
-        </dl>
-      </Card>
 
       <BackupCard />
 

@@ -38,7 +38,7 @@ export async function ingest(text: string, opts: { fileName?: string | null; ai?
   if (looksLikeRequestText(text))
     throw new Error('これはAIに送る「依頼文」です（「AIへの制作依頼」の「プロンプトをコピー」でコピーしたもの）。AIに貼って送り、返ってきた答えをコピーしてから取り込んでください。');
   const parsed = parseIncoming(text, opts.fileName);
-  if (parsed.length === 0) throw new Error('中身が空です。');
+  if (parsed.length === 0) throw new Error('中身が空でした。AIの答えをもう一度コピーしてから取り込んでください。');
   const { works, episodes } = await targets();
   const requests = (await (await db()).getAll('requests')) as ProductionRequest[];
   const items: InboxItem[] = parsed.map((p) => {
@@ -105,7 +105,7 @@ export async function setInboxTarget(id: string, t: { workId?: string; episodeId
   const r: Target = resolveTarget(declared, works, episodes);
   const d = await db();
   const cur = (await d.get('sources', id)) as InboxItem | undefined;
-  if (!cur) throw new Error('見つかりません。');
+  if (!cur) throw new Error('受信箱にこの案が見つかりません（消したか、別の画面で動かしました）。受信箱を開き直してください。');
   const next: InboxItem = {
     ...cur,
     workId: r.workId,
@@ -127,15 +127,15 @@ export async function setInboxTarget(id: string, t: { workId?: string; episodeId
 export async function fileInboxItem(id: string): Promise<InboxItem> {
   const d = await db();
   const pre = (await d.get('sources', id)) as InboxItem | undefined;
-  if (!pre) throw new Error('見つかりません。');
-  if (pre.problems.length) throw new Error('確認が必要な点が残っています。振り分け先を決めてから登録してください。');
-  if (!pre.episodeId || !pre.kind || pre.kind === 'other') throw new Error('振り分け先が決まっていません。');
+  if (!pre) throw new Error('受信箱にこの案が見つかりません（消したか、別の画面で登録済みです）。受信箱を開き直してください。');
+  if (pre.problems.length) throw new Error('確認が必要な点が残っています。この案の「振り分け先」を押して、作品・話・ページ・種類を選んでから登録してください。');
+  if (!pre.episodeId || !pre.kind || pre.kind === 'other') throw new Error('振り分け先が決まっていません。この案の「振り分け先」を押して、作品・話・種類を選んでください。');
   if (pre.kind === 'namecheck') throw new Error('整合性チェックの結果は案にはしません。「結果を見る」から、指摘ごとに採用・見送りを決めてください。');
   if (pre.kind === 'namedraft') throw new Error('画像ネームの下書きは案にはしません。受信箱の「MANGA BLOCKINGへ送る」（または「ファイルで保存」）から使ってください。');
   const kind = pre.kind;
   const page = kind === 'story' ? null : pre.page;
-  if (kind !== 'story' && page === null) throw new Error('ページが決まっていません。');
-  if (kind !== 'imagename' && !pre.body.trim()) throw new Error('本文がありません。');
+  if (kind !== 'story' && page === null) throw new Error('ページが決まっていません。この案の「振り分け先」を押して、ページを選んでください。');
+  if (kind !== 'imagename' && !pre.body.trim()) throw new Error('本文がありません。「全文を読む」で中身を確かめ、空なら🗑で消して、AIの答えをもう一度取り込んでください。');
   // 案の追加と「登録済み」の印は1回の処理で書く（途中で失敗したら両方とも残らない＝二重登録しない）
   const tx = d.transaction(['sources', 'works', 'episodes', 'candidates', 'requests', 'manuscripts'], 'readwrite');
   const cur = (await tx.objectStore('sources').get(id)) as InboxItem | undefined;
@@ -197,7 +197,7 @@ export async function fileAllReady(): Promise<{ filed: number; left: number }> {
 export async function setInboxStatus(id: string, status: 'pending' | 'archived' | 'dismissed'): Promise<void> {
   const d = await db();
   const cur = (await d.get('sources', id)) as InboxItem | undefined;
-  if (!cur) throw new Error('見つかりません。');
+  if (!cur) throw new Error('受信箱にこの案が見つかりません（消したか、別の画面で動かしました）。受信箱を開き直してください。');
   if (cur.status === 'filed') throw new Error('案として登録済みです。');
   await d.put('sources', { ...cur, status, updatedAt: now() });
 }
@@ -206,7 +206,7 @@ export async function trashInboxItem(id: string): Promise<void> {
   const d = await db();
   const tx = d.transaction(['sources', 'trash'], 'readwrite');
   const cur = (await tx.objectStore('sources').get(id)) as InboxItem | undefined;
-  if (!cur) throw new Error('見つかりません。');
+  if (!cur) throw new Error('受信箱にこの案が見つかりません（消したか、別の画面で動かしました）。受信箱を開き直してください。');
   const item: TrashItem = { id, store: 'sources', label: `受信箱「${cur.title}」`, deletedAt: now(), record: cur };
   await tx.objectStore('trash').put(item);
   await tx.objectStore('sources').delete(id);

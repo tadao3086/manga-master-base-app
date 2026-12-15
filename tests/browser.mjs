@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
+const SHOW_DECISIONS_AND_MEMORY = false; // src/lib/features.ts と合わせる
 
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const OUT = 'tests/screens';
@@ -62,7 +63,7 @@ for (const [label, width, height] of [
   const tag = label.replace(/\s/g, '');
 
   await page.goto(BASE + '/');
-  await page.getByText('次の制作').waitFor();
+  await page.getByText('作品の進捗').waitFor();
   await noOverflow(page, 'ホーム（空）');
   await page.screenshot({ path: `${OUT}/${tag}-1-home-empty.png`, fullPage: true });
 
@@ -314,7 +315,7 @@ for (const [label, width, height] of [
   // ホームに反映
   await page.goto(BASE + '/');
   await page.getByText('第2話の脚本をClaudeに依頼する').waitFor();
-  ok(true, 'ホームの「次の制作」に表示');
+  ok(true, 'ホームの「次の作業」に表示');
   await noOverflow(page, 'ホーム（作品あり）');
   await page.screenshot({ path: `${OUT}/${tag}-3-home.png`, fullPage: true });
 
@@ -584,6 +585,8 @@ for (const [label, width, height] of [
   ok((await page.locator('section.prop', { hasText: '桜が散る' }).getByText('一部採用').count()) === 1 && (await page.locator('section.prop', { hasText: 'Gemini' }).getByText('一部採用').count()) === 1, '使った案は「一部採用」と表示');
   await noOverflow(page, '部分採用のあと');
 
+  // 決定事項・制作記憶は今は表示しない（src/lib/features.ts の SHOW_DECISIONS_AND_MEMORY）
+  if (SHOW_DECISIONS_AND_MEMORY) {
   // 決定事項：受信箱から選んだ行だけ登録 → 未決を決定に（理由つき）→ 履歴
   await page.getByRole('button', { name: '受信箱', exact: true }).click();
   await page.getByRole('button', { name: '貼り付けて取り込む' }).click();
@@ -614,7 +617,8 @@ for (const [label, width, height] of [
   await page.screenshot({ path: `${OUT}/${tag}-23-decisions.png`, fullPage: true });
   await page.getByRole('button', { name: 'ホーム', exact: true }).click();
   await page.getByText('3ページ目のネーム').waitFor();
-  ok(true, 'ホームの「次の制作」に決定事項の次の作業が出る');
+  ok(true, 'ホームの「次の作業」に決定事項の次の作業が出る');
+  }
   await noOverflow(page, 'ホーム（第3段階のあと）');
   await page.screenshot({ path: `${OUT}/${tag}-24-home-after.png`, fullPage: true });
 
@@ -639,6 +643,7 @@ for (const [label, width, height] of [
   await page.locator('.rule', { hasText: 'ていねい語' }).getByRole('button', { name: '使わない' }).click();
   await page.getByText('同じ項目のルールが重なっています').waitFor({ state: 'detached' });
   ok(true, '制作ルール：片方を使わないにすると重なりが消える');
+  if (SHOW_DECISIONS_AND_MEMORY) {
   await page.getByRole('button', { name: '受信箱', exact: true }).click();
   await page.getByRole('button', { name: '貼り付けて取り込む' }).click();
   await page.getByLabel('AIの出力').fill(`---\nworkId: ${wid.w}\nkind: other\ntitle: 話し合いの要約\nsourceAI: Gemini\n---\n第1話は校庭での出会いを描くことにした`);
@@ -653,6 +658,7 @@ for (const [label, width, height] of [
   ok(true, '制作記憶：受信箱から承認待ちで入り、承認できる');
   await noOverflow(page, '制作記憶');
   await page.screenshot({ path: `${OUT}/${tag}-26-memory.png`, fullPage: true });
+  }
 
   // 整合性チェック
   await page.goto(`${BASE}/works/${wid.w}`);

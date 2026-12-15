@@ -549,6 +549,16 @@ select,
 }
 .toast.error {
   background: var(--danger);
+  white-space: pre-line;
+}
+/* 受信箱：確認が必要な点の下に出す直し方（0.54.0） */
+.problem-line .warn-text {
+  margin-bottom: 2px;
+}
+.fix-text {
+  margin: 0 0 6px;
+  padding-left: 1.2em;
+  color: var(--ink);
 }
 
 @media (max-width: 359px) {
@@ -1011,10 +1021,12 @@ select.input { appearance: auto; background: #fff; }
 .crash-btns { display: grid; gap: 4px; }
 
 /* Safari のまま使っている人への案内 */
-.safari-notice { display: grid; gap: 6px; padding: 0; overflow: hidden; }
+/* 0.54.0：右上の×で閉じる。下に「×を押すと消えて、7日後にまた出ます」を小さく */
+.safari-notice { position: relative; display: grid; gap: 2px; padding: 0 0 8px; overflow: hidden; }
 .safari-notice button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; font: inherit; text-align: left; border: 0; background: transparent; color: inherit; cursor: pointer; }
-.safari-main { padding: 10px 12px 0; font-weight: 700; font-size: 14px; line-height: 1.55; }
-.safari-later { justify-self: end; padding: 4px 12px 10px; min-height: 36px; font-size: 13px; font-weight: 400; text-decoration: underline; }
+.safari-main { padding: 10px 48px 0 12px; font-weight: 700; font-size: 14px; line-height: 1.55; }
+.safari-close { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; display: grid; place-items: center; font-size: 24px !important; line-height: 1; text-align: center !important; }
+.safari-note { padding: 0 48px 0 12px; font-size: 12px; opacity: 0.85; }
 
 /* MANGA BLOCKING から届いた画像ネーム */
 .arrived { border: 2px solid #4f8f2a; background: #eef8e4; border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
@@ -1077,7 +1089,7 @@ select.input { appearance: auto; background: #fff; }
 .cb-paste { display: grid; gap: 8px; margin: 8px 0; }
 .cb-paste textarea { font-size: 16px; min-width: 0; }
 
-/* マンガづくりの流れ（0.44.0。MANGA BLOCKING・CHARACTER BASE と同じ帯） */
+/* マンガづくりの工程（0.44.0。MANGA BLOCKING・CHARACTER BASE と同じ帯） */
 .flow-bar { padding: 8px 10px 10px; border: 1px solid var(--soft); border-radius: var(--radius); background: var(--card); }
 .flow-bar.folded { padding-bottom: 8px; }
 .flow-head { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 8px; padding: 0; border: 0; background: none; color: var(--sub); font: inherit; font-size: 12px; font-weight: 700; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

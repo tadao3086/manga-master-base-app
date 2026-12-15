@@ -4,8 +4,8 @@ import { UpdateNotice } from '../components/UpdateNotice';
 import { loadDashboard } from '../db/repo';
 import { WORK_STATUS_LABEL, type WorkStatus } from '../db/types';
 import { navigate } from '../lib/router';
-import { Card, fmtDate, toast, useAsync } from '../components/ui';
-import { usePersist } from './Settings';
+import { Card, toast, useAsync } from '../components/ui';
+import { SHOW_DECISIONS_AND_MEMORY } from '../lib/features';
 import { listEpisodes, listWorkProposals } from '../db/manga';
 import { listWorks } from '../db/repo';
 import { StepBars, nextLine, progressOf, stepPath } from '../components/NextStep';
@@ -16,7 +16,6 @@ import { DeviceArrivedNotice } from './DeviceTransfer';
 
 export default function Home() {
   const { data, error, reload } = useAsync(loadDashboard);
-  const persisted = usePersist();
   const arrivals = useArrivals();
   const nextRows = useHomeNext();
   if (error)
@@ -69,12 +68,8 @@ export default function Home() {
       )}
       <HomeNextSteps data={nextRows} />
 
-      <Card title="次の制作">
-        {data.nextActions.length === 0 ? (
-          <p className="muted">
-            まだありません。作品を開いて「次の作業」を書くか、決定事項に「次の作業」を登録すると、ここに並びます。
-          </p>
-        ) : (
+      {data.nextActions.length > 0 && (
+        <Card title="次の作業">
           <ul className="list">
             {data.nextActions.map((a) => (
               <li key={a.key}>
@@ -88,8 +83,8 @@ export default function Home() {
               </li>
             ))}
           </ul>
-        )}
-      </Card>
+        </Card>
+      )}
 
       <Card title="作品の進捗" right={<button className="link-btn" onClick={() => navigate('/works')}>すべて見る</button>}>
         <StatusBar byStatus={data.byStatus} total={data.works.length} />
@@ -153,7 +148,8 @@ export default function Home() {
         <p className="muted small">「採用待ち」は、ストーリー（話ごとに1つ）とテキストネーム・画像ネーム（ページごとに1つずつ）のうち、まだ採用を決めていない数です。「検討中」は、まだ採用・不採用を決めていない案の数です。</p>
       </Card>
 
-      <div className="grid2">
+      {SHOW_DECISIONS_AND_MEMORY ? (
+        <div className="grid2">
         <Card title="検討中の案">
           <p className="big-num">{data.considering}</p>
           <span className="muted small">全作品の合計</span>
@@ -170,42 +166,13 @@ export default function Home() {
             ))
           )}
         </Card>
-      </div>
-
-      <Card title="保存の状態">
-        <dl className="kv">
-          <dt>この端末への保存</dt>
-          <dd>
-            自動保存 ON
-            {persisted === true && <span className="ok-text">（消されにくい設定 済）</span>}
-            {persisted === false && <span className="warn-text">（ホーム画面に追加して使ってください）</span>}
-          </dd>
-          <dt>キャラ参照</dt>
-          <dd>
-            {data.charSnapshotAt ? (
-              <button className="link-btn" onClick={() => navigate('/characters')}>
-                {fmtDate(data.charSnapshotAt)} 時点の写し
-              </button>
-            ) : (
-              <button className="link-btn" onClick={() => navigate('/settings')}>
-                未読み込み（設定から）
-              </button>
-            )}
-          </dd>
-          <dt>クラウド同期</dt>
-          <dd>
-            <span className="muted">使っていません（この端末だけに保存。必要になったら検討）</span>
-          </dd>
-          <dt>バックアップ</dt>
-          <dd>
-            <button className="link-btn" onClick={() => navigate('/settings')}>
-              {data.lastBackupAt ? fmtDate(data.lastBackupAt) : 'まだありません'}
-            </button>
-          </dd>
-          <dt>一時保管</dt>
-          <dd>{data.trashCount}件</dd>
-        </dl>
-      </Card>
+        </div>
+      ) : (
+        <Card title="検討中の案">
+          <p className="big-num">{data.considering}</p>
+          <span className="muted small">全作品の合計</span>
+        </Card>
+      )}
     </div>
   );
 }
@@ -244,7 +211,7 @@ function needBackup(last: string | null, works: number): boolean {
 }
 
 /** ホームの「次の一歩」：作品ごとに、まだ終わっていない最初の話の次にやること（完成・休止中の作品は出さない） */
-/** マンガづくりの流れの何段目か（ホームの帯の「今ここ」に使う） */
+/** マンガづくりの工程の何段目か（ホームの帯の「今ここ」に使う） */
 type FlowStage = 2 | 3 | 4 | 5;
 
 /** ホームの「次の一歩」に並べる作品（更新が新しい順、5件まで）。先頭の作品の段を、流れの帯の「今ここ」にする */

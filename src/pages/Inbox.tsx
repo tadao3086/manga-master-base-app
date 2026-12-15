@@ -1,3 +1,5 @@
+import { problemFix, DRAFT_FIX, RETRY_FIX } from '../lib/problemFix';
+import { SHOW_DECISIONS_AND_MEMORY } from '../lib/features';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { looksLikeRequestText } from '../lib/intake';
 import { fileAllReady, fileInboxItem, ingest, listInbox, setInboxStatus, setInboxTarget, trashInboxItem } from '../db/inbox';
@@ -155,70 +157,6 @@ export default function Inbox() {
 
   return (
     <div className="stack">
-      <Card title="AIの出力を受け取る">
-        <p className="muted small">
-          AIの答えをコピーしてから「コピーした内容を取り込む」を押すだけで受け取れます。ファイル（.md・.txt・.json、まとめて選べます）も選べます。原文はそのまま残します。登録しても「検討中の案」になるだけで、正式版は変わりません。
-        </p>
-        <button
-          className="btn primary wide"
-          disabled={clipBusy}
-          aria-busy={clipBusy}
-          onClick={async () => {
-            setClipBusy(true);
-            try {
-              let text: string;
-              try {
-                text = await navigator.clipboard.readText();
-              } catch {
-                toast('コピーした内容を読めませんでした。貼り付け画面を開きます', 'error');
-                setPasting(true);
-                return;
-              }
-              await receive(text, 'コピーした内容');
-            } finally {
-              setClipBusy(false);
-            }
-          }}
-        >
-          {clipBusy ? '読み込み中…' : '📋 コピーした内容を取り込む'}
-        </button>
-        <div className="row-btns left">
-          <button className="btn" onClick={() => setPasting(true)}>
-            貼り付けて取り込む
-          </button>
-          <button className="btn" onClick={() => fileRef.current?.click()}>
-            ファイルを選ぶ
-          </button>
-          <button className="btn" onClick={() => setTpl(true)}>
-            AIに渡すテンプレート
-          </button>
-        </div>
-        <input
-          ref={fileRef}
-          type="file"
-          multiple
-          accept=".md,.markdown,.txt,.json,text/plain,text/markdown,application/json"
-          className="visually-hidden"
-          aria-label="取り込むファイル"
-          onChange={async (e) => {
-            const files = [...(e.target.files ?? [])];
-            e.target.value = '';
-            let n = 0;
-            for (const f of files) {
-              try {
-                if (f.size > 5 * 1024 * 1024) throw new Error('5MBまでです');
-                n += (await ingest(await f.text(), { fileName: f.name })).length;
-              } catch (err) {
-                toast(`${f.name}：${(err as Error).message}`, 'error');
-              }
-            }
-            if (n) toast(`${n}件を受け取りました`);
-            reload();
-          }}
-        />
-      </Card>
-
-
       <div className="seg seg4" role="tablist" aria-label="受信箱の絞り込み">
         {(['pending', 'filed', 'archived', 'dismissed'] as Tab[]).map((s) => (
           <button key={s} role="tab" aria-selected={tab === s} className={tab === s ? 'seg-item on' : 'seg-item'} onClick={() => setTab(s)}>
@@ -242,7 +180,7 @@ export default function Inbox() {
 
       {shown.length === 0 && (
         <Card>
-          <p className="muted">{tab === 'pending' ? '確認待ちはありません。' : 'ここにはまだありません。'}</p>
+          <p className="muted">{tab === 'pending' ? '確認待ちはありません。AIの答えは、いちばん下の「AIの出力を受け取る」から入れます。' : 'ここにはまだありません。'}</p>
         </Card>
       )}
 
@@ -273,12 +211,13 @@ export default function Inbox() {
               <p className="warn-text small">⚠ これはAIに送る「依頼文」で、AIの返事ではありません。右の🗑で消してかまいません。AIに送って、返ってきた答えを取り込んでください。</p>
             ) : (
               it.problems.map((p) => (
-                <p key={p} className="warn-text small">
-                  ⚠ {p}
-                </p>
+                <div key={p} className="problem-line">
+                  <p className="warn-text small">⚠ {p}</p>
+                  {it.status === 'pending' && <p className="fix-text small">直し方：{problemFix(p)}</p>}
+                </div>
               ))
             )}
-            {!isCheck && (it.decisions.length > 0 || it.openQuestions.length > 0 || it.nextActions.length > 0 || (it.rejectedList?.length ?? 0) > 0) && (
+            {SHOW_DECISIONS_AND_MEMORY && !isCheck && (it.decisions.length > 0 || it.openQuestions.length > 0 || it.nextActions.length > 0 || (it.rejectedList?.length ?? 0) > 0) && (
               <div className="dec-line">
                 <span className="muted small">
                   決定 {it.decisions.length}・未決 {it.openQuestions.length}・不採用 {it.rejectedList?.length ?? 0}・次の作業 {it.nextActions.length}
@@ -300,7 +239,7 @@ export default function Inbox() {
                   onClick={async () => {
                     const ep = tg.data?.episodes.find((e) => e.id === it.episodeId);
                     const w = ep && tg.data?.works.find((x) => x.id === ep.workId);
-                    if (!ep || !w) return toast('振り分け先の話が見つかりません。振り分け先を決め直してください。', 'error');
+                    if (!ep || !w) return toast('振り分け先の話が見つかりません。この下書きの「振り分け先」を押して、作品と話を選び直してください。', 'error');
                     if (!linked) return setAskLink(true);
                     setSending(it.id);
                     try {
@@ -311,7 +250,7 @@ export default function Inbox() {
                       toast('MANGA BLOCKINGへ送りました。MANGA BLOCKINGを開くと「届いた下書き」に出ます（この下書きは「資料」に移しました）');
                       reload();
                     } catch (e) {
-                      toast(e instanceof DraftError ? e.message : `送れませんでした：${(e as Error).message}`, 'error');
+                      toast(e instanceof DraftError ? `${e.message}\n${DRAFT_FIX}` : `送れませんでした（${(e as Error).message}）。${RETRY_FIX}`, 'error');
                     } finally {
                       setSending(null);
                     }
@@ -327,7 +266,7 @@ export default function Inbox() {
                   onClick={async () => {
                     const ep = tg.data?.episodes.find((e) => e.id === it.episodeId);
                     const w = ep && tg.data?.works.find((x) => x.id === ep.workId);
-                    if (!ep || !w) return toast('振り分け先の話が見つかりません。振り分け先を決め直してください。', 'error');
+                    if (!ep || !w) return toast('振り分け先の話が見つかりません。この下書きの「振り分け先」を押して、作品と話を選び直してください。', 'error');
                     try {
                       const name = `${w.title} 第${ep.number}話`;
                       const r = draftToNameToolFile(it.body, name);
@@ -338,7 +277,7 @@ export default function Inbox() {
                       toast('保存しました。MANGA BLOCKINGの「読み込み」で開いてください（この下書きは「資料」に移しました）');
                       reload();
                     } catch (e) {
-                      toast(e instanceof DraftError ? e.message : `ファイルにできませんでした：${(e as Error).message}`, 'error');
+                      toast(e instanceof DraftError ? `${e.message}\n${DRAFT_FIX}` : `ファイルにできませんでした（${(e as Error).message}）。もう一度押してください。何度やってもだめなときは、アプリを開き直してください。`, 'error');
                     }
                   }}
                 >
@@ -364,7 +303,7 @@ export default function Inbox() {
                   振り分け先
                 </button>
               )}
-              {it.kind === 'other' && it.status !== 'filed' && (
+              {SHOW_DECISIONS_AND_MEMORY && it.kind === 'other' && it.status !== 'filed' && (
                 <button className="btn small" onClick={() => setToMemory(it)}>
                   制作記憶に入れる
                 </button>
@@ -419,6 +358,74 @@ export default function Inbox() {
           </section>
         );
       })}
+
+      <Card title="AIの出力を受け取る">
+        <button
+          className="btn primary wide"
+          disabled={clipBusy}
+          aria-busy={clipBusy}
+          onClick={async () => {
+            setClipBusy(true);
+            try {
+              let text: string;
+              try {
+                text = await navigator.clipboard.readText();
+              } catch {
+                toast('コピーした内容を読めませんでした。貼り付け画面を開きます', 'error');
+                setPasting(true);
+                return;
+              }
+              await receive(text, 'コピーした内容');
+            } finally {
+              setClipBusy(false);
+            }
+          }}
+        >
+          {clipBusy ? '読み込み中…' : '📋 コピーした内容を取り込む'}
+        </button>
+        <div className="row-btns left">
+          <button className="btn" onClick={() => setPasting(true)}>
+            貼り付けて取り込む
+          </button>
+          <button className="btn" onClick={() => fileRef.current?.click()}>
+            ファイルを選ぶ
+          </button>
+          <button className="btn" onClick={() => setTpl(true)}>
+            AIに渡すテンプレート
+          </button>
+        </div>
+        <p className="field-label">何のために使う？</p>
+        <p className="muted small">
+          Claude や ChatGPT など、ほかのAIに作ってもらったストーリー・テキストネーム・画像ネームの下書きを、このアプリに入れるための入口です。入れたものは上の「確認待ち」に並び、作品・話・ページに振り分けて「検討中の案」として登録できます。登録しても正式版は変わらず、採用を決めるのはあなたです。
+        </p>
+        <p className="field-label">使い方</p>
+        <p className="muted small">
+          AIの答えをコピーしてから「コピーした内容を取り込む」を押すだけで受け取れます。コピーがうまくいかないときは「貼り付けて取り込む」、ファイル（.md・.txt・.json、まとめて選べます）なら「ファイルを選ぶ」を使います。原文はそのまま残します。
+        </p>
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          accept=".md,.markdown,.txt,.json,text/plain,text/markdown,application/json"
+          className="visually-hidden"
+          aria-label="取り込むファイル"
+          onChange={async (e) => {
+            const files = [...(e.target.files ?? [])];
+            e.target.value = '';
+            let n = 0;
+            for (const f of files) {
+              try {
+                if (f.size > 5 * 1024 * 1024) throw new Error('5MBより大きいので読めません。AIの答えを2つ以上のファイルに分けるか、コピーして「コピーした内容を取り込む」で入れてください');
+                n += (await ingest(await f.text(), { fileName: f.name })).length;
+              } catch (err) {
+                toast(`${f.name}：${(err as Error).message}`, 'error');
+              }
+            }
+            if (n) toast(`${n}件を受け取りました`);
+            reload();
+          }}
+        />
+      </Card>
 
       {pasting && <PasteModal onClose={() => setPasting(false)} onDone={() => (setPasting(false), reload())} />}
       {tpl && tg.data && <TemplateModal works={tg.data.works} episodes={tg.data.episodes} onClose={() => setTpl(false)} />}
@@ -611,7 +618,7 @@ function TargetModal({ item, works, episodes, onClose, onSaved }: { item: InboxI
           className="btn primary"
           onClick={async () => {
             const r = await setInboxTarget(item.id, { workId: v.workId || undefined, episodeId: v.episodeId || undefined, page: v.page ? Number(v.page) : null, kind: v.kind || null });
-            toast(r.problems.length ? `まだ確認が必要です：${r.problems[0]}` : '振り分け先を決めました', r.problems.length ? 'error' : 'ok');
+            toast(r.problems.length ? `まだ確認が必要です：${r.problems[0]}。${problemFix(r.problems[0])}` : '振り分け先を決めました', r.problems.length ? 'error' : 'ok');
             onSaved();
           }}
         >
