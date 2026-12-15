@@ -34,7 +34,7 @@ function opening(text: string, max = 90): string {
   return t.length > max ? `${t.slice(0, max)}…` : t;
 }
 
-/** 物語の流れ：第1話〜最終話のあらすじ・山場・伏線を1画面で上から下へ読む */
+/** あらすじ（旧・物語の流れ）：第1話〜最終話のあらすじ・山場・伏線を1画面で上から下へ読む */
 export function StoryFlowPage({ workId }: { workId: string }) {
   const { data, error, reload } = useAsync(async () => {
     const [work, eps, chapters, ps, fs] = await Promise.all([getWork(workId), listEpisodes(workId), listChapters(workId), listWorkProposals(workId), listForeshadows(workId)]);
@@ -77,7 +77,7 @@ export function StoryFlowPage({ workId }: { workId: string }) {
         <button className="link-btn" onClick={() => navigate(`/works/${workId}`)}>
           {work.title}
         </button>
-        <h2 className="ep-title">物語の流れ</h2>
+        <h2 className="ep-title">あらすじ</h2>
         <p className="muted small flow-summary">
           全{eps.length}話・あらすじ {written}/{eps.length}・山場 {climaxes}・未回収の伏線 {openFs}
         </p>
@@ -136,6 +136,7 @@ export function StoryFlowPage({ workId }: { workId: string }) {
                     {e.climax && <span className="chip chip-climax">山場</span>}
                     <span className="muted small">ストーリー</span> <SlotChip s={story} />
                   </div>
+                  <FlowThumb ep={e} onOpen={() => setViewing(e)} />
                   {e.synopsis?.trim() ? (
                     <p className="flow-synopsis">{e.synopsis}</p>
                   ) : openings.get(e.id) ? (
@@ -182,6 +183,17 @@ export function StoryFlowPage({ workId }: { workId: string }) {
   );
 }
 
+/** 文字で見るときも、話のイメージ画像（1枚）があれば小さく出す */
+function FlowThumb({ ep, onOpen }: { ep: Episode; onOpen: () => void }) {
+  const url = useObjectUrl(ep.flowImage);
+  if (!ep.flowImage || !url) return null;
+  return (
+    <button className="flow-thumb" onClick={onOpen} aria-label={`第${ep.number}話の画像を大きく見る`}>
+      <img src={url} alt="" />
+    </button>
+  );
+}
+
 function FsLines({ plant, resolve }: { plant: Foreshadow[]; resolve: Foreshadow[] }) {
   if (plant.length + resolve.length === 0) return null;
   return (
@@ -212,7 +224,7 @@ export function SynopsisEditor({ ep, onClose, onSaved }: { ep: Episode; onClose:
       <label className="field">
         <span className="field-label">ひとことあらすじ（2〜3行）</span>
         <textarea className="input textarea" rows={4} value={text} placeholder="例：わたしが、見ているだけの毎日から一歩ふみ出す。" onChange={(e) => setText(e.target.value)} />
-        <span className="muted small">「物語の流れ」に並ぶ文です。長いストーリー本文とは別に、短く書きます。{text.trim().length > 120 && `（いま${text.trim().length}字。短い方が一目で読めます）`}</span>
+        <span className="muted small">作品の「あらすじ」の画面に並ぶ文です。長いストーリー本文とは別に、短く書きます。{text.trim().length > 120 && `（いま${text.trim().length}字。短い方が一目で読めます）`}</span>
       </label>
       <label className="check">
         <input type="checkbox" checked={climax} onChange={(e) => setClimax(e.target.checked)} />
@@ -373,7 +385,7 @@ function PictureModal({ ep, onClose, onChanged }: { ep: Episode; onClose: () => 
           </button>
         )}
       </div>
-      {confirmDel && <p className="muted small">外すのは「物語の流れ」の画像だけです。話の中身・完成原稿はそのまま残ります。</p>}
+      {confirmDel && <p className="muted small">外すのは「あらすじ」の画像だけです。話の中身・完成原稿はそのまま残ります。</p>}
     </Modal>
   );
 }

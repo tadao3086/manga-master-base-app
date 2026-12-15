@@ -88,7 +88,7 @@ export default function CbLinkCard() {
           <ol className="small link-steps">
             <li>ホーム画面の「CHARACTER BASE」を開き、「設定」の「MANGA MASTER BASE とつなぐ」を押す</li>
             <li>コピーしたコードを貼って「つなぐ」</li>
-            <li>「つながりました」と出たら完了。設定の「ほかの端末へ送る・受け取る」が使えます</li>
+            <li>「つながりました」と出たら完了。設定の「他の端末へ送る・受け取る」が使えます</li>
           </ol>
         </Modal>
       )}

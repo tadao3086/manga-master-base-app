@@ -1,4 +1,4 @@
-// 手軽コース：作品を1つずつファイルにして、ほかの端末へ運ぶ（サーバーは使わない）
+// 手軽コース：作品を1つずつファイルにして、他の端末へ運ぶ（サーバーは使わない）
 // ・送る側：作品の画面で「この作品をファイルにする」→「共有・保存する」で、メール・LINE・ネットの保存場所などから自分あてに送る
 // ・受け取る側：作品の画面（作品一覧）で「ファイルから受け取る」。同じ作品があれば「上書き」か「別の作品として追加」を選ぶ
 import { useRef, useState } from 'react';
@@ -12,15 +12,15 @@ const mb = (n: number) => (n < 1_000_000 ? `${Math.max(1, Math.round(n / 1000))}
 /** これより大きいと、メールに付けられないことが多い */
 const MAIL_LIMIT = 20_000_000;
 
-/** 作品の画面：この作品をファイルにして、ほかの端末へ運ぶ */
+/** 作品の画面：この作品をファイルにして、他の端末へ運ぶ */
 export function WorkFileSendCard({ workId }: { workId: string }) {
   const [busy, setBusy] = useState(false);
   // ①ファイルを作る → ②「共有・保存する」の2段階（iPhoneの共有画面は、押した直後でないと開けないため）
   const [made, setMade] = useState<{ file: File; bytes: number } | null>(null);
   return (
-    <Card title="ほかの端末へ移す">
+    <Card title="他の端末へ移す">
       <p className="muted small">
-        この作品を1つのファイルにします。メールの添付・LINEの自分だけのトーク・iCloud Drive や Googleドライブへの保存など、ふだん使っている方法で自分あてに送り、もう一方の端末の MANGA MASTER BASE で、下のメニューの「作品」→「ファイルから受け取る」で読み込みます。
+        この作品を1つのファイルにします。メールの添付・LINEの自分だけのトーク・iCloud Drive や Googleドライブへの保存など、ふだん使っている方法で自分あてに送り、他の端末の MANGA MASTER BASE で、下のメニューの「作品」→「ファイルから受け取る」で読み込みます。
       </p>
       {!made ? (
         <button
@@ -54,7 +54,7 @@ export function WorkFileSendCard({ workId }: { workId: string }) {
                   toast('やめました。送るときは、もう一度「共有・保存する」を押してください。', 'error');
                   return;
                 }
-                toast(r === 'shared' ? '送り先に渡しました。もう一方の端末で受け取ってください' : 'ファイルを保存しました。もう一方の端末へ送ってください');
+                toast(r === 'shared' ? '送り先に渡しました。他の端末で受け取ってください' : 'ファイルを保存しました。他の端末へ送ってください');
               }}
             >
               📤 共有・保存する
@@ -73,7 +73,7 @@ export function WorkFileSendCard({ workId }: { workId: string }) {
   );
 }
 
-/** 作品一覧：ほかの端末で作ったファイルから、作品を受け取る */
+/** 作品一覧：他の端末で作ったファイルから、作品を受け取る */
 export function WorkFileReceiveCard() {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -94,8 +94,8 @@ export function WorkFileReceiveCard() {
   };
 
   return (
-    <Card title="ほかの端末から受け取る">
-      <p className="muted small">もう一方の端末の作品の画面で「この作品をファイルにする」で作ったファイルを選ぶと、この端末に作品が入ります。</p>
+    <Card title="他の端末から受け取る">
+      <p className="muted small">他の端末の作品の画面で「この作品をファイルにする」で作ったファイルを選ぶと、この端末に作品が入ります。</p>
       <button className="btn" disabled={busy} onClick={() => input.current?.click()}>
         📥 {busy ? '読み込んでいます…' : 'ファイルから受け取る'}
       </button>

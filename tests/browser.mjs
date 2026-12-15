@@ -73,6 +73,12 @@ for (const [label, width, height] of [
   await page.getByRole('button', { name: '登録' }).click();
   await page.getByText('✓ 保存済み').waitFor();
   ok(/\/works\/work_/.test(page.url()), '登録後に作品画面へ移動');
+  // 作品の画面の枠は、最初は「基本」だけ開いている。以降のテストのため、全部の枠を開いた状態にしておく
+  ok((await page.getByRole('button', { name: '作品の設計' }).getAttribute('aria-expanded')) === 'false', '作品の設計は最初はたたんである');
+  ok((await page.getByRole('button', { name: '基本' }).getAttribute('aria-expanded')) === 'true', '基本は最初から開いている');
+  await page.evaluate(() => { for (const k of ['登場キャラ', '作品の設計', '話', 'AIに見せる', '他の端末へ移す', '他の端末へ送る', '整合性チェック', '削除']) localStorage.setItem('mmb:fold:work:' + k, '1'); });
+  await page.reload();
+  await page.getByText('✓ 保存済み').waitFor();
   await page.getByRole('radio', { name: '制作中' }).click();
   await page.getByPlaceholder('例：第3話').fill('第2話の脚本をClaudeに依頼する');
   await page.waitForTimeout(1200);
@@ -80,8 +86,8 @@ for (const [label, width, height] of [
   await page.screenshot({ path: `${OUT}/${tag}-2-work.png`, fullPage: true });
 
   // 作品の設計（自動保存）
-  await page.getByLabel('テーマ').fill('本当の友だちって何だろう');
-  await page.getByLabel('長期構成').fill('1〜5話 出会い編');
+  await page.getByLabel('伝えたいこと').fill('本当の友だちって何だろう');
+  await page.getByLabel('全体構成').fill('1〜5話 出会い編');
   await page.waitForTimeout(1200);
 
   // 話を追加 → 案を追加・採用
@@ -283,7 +289,7 @@ for (const [label, width, height] of [
   // 章を作って、話を章に入れる
   await page.getByRole('button', { name: 'ココロノート小学校（テスト）' }).click();
   await page.getByText('✓ 保存済み').waitFor();
-  ok((await page.getByLabel('テーマ').inputValue()) === '本当の友だちって何だろう', '作品の設計が保存されている');
+  ok((await page.getByLabel('伝えたいこと').inputValue()) === '本当の友だちって何だろう', '作品の設計が保存されている');
   await page.getByRole('button', { name: '章', exact: true }).click();
   await page.getByLabel('新しい章の名前').fill('出会い編');
   await page.locator('.modal').getByRole('button', { name: '追加' }).click();
@@ -662,7 +668,7 @@ for (const [label, width, height] of [
 
   // 整合性チェック
   await page.goto(`${BASE}/works/${wid.w}`);
-  await page.getByRole('button', { name: /整合性チェック/ }).click();
+  await page.getByRole('button', { name: /チェックの画面を開く/ }).click();
   await page.getByText('アプリが調べたこと').waitFor();
   await noOverflow(page, '整合性チェック');
   await page.screenshot({ path: `${OUT}/${tag}-29-check.png`, fullPage: true });

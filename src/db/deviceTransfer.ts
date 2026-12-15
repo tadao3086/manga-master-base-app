@@ -27,11 +27,11 @@ export function guessDeviceName(ua: string, touch: number): string {
   if (/Macintosh/.test(ua)) return 'Mac';
   if (/Android/.test(ua)) return 'Android';
   if (/Windows/.test(ua)) return 'Windows';
-  return 'ほかの端末';
+  return '他の端末';
 }
 /** この端末の目印（初めて使うときに作り、この端末にだけ覚えておく。バックアップには入れない） */
 export function thisDevice(): DeviceInfo {
-  const name = typeof navigator === 'undefined' ? 'ほかの端末' : guessDeviceName(navigator.userAgent, navigator.maxTouchPoints ?? 0);
+  const name = typeof navigator === 'undefined' ? '他の端末' : guessDeviceName(navigator.userAgent, navigator.maxTouchPoints ?? 0);
   try {
     const saved = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? 'null') as { id?: string } | null;
     if (saved?.id && /^[\w-]{6,80}$/.test(saved.id)) return { id: saved.id, name };
@@ -117,7 +117,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body;
 }
 
-/** 作品をもう一方の端末へ送る（受け渡し箱に入れる）。途中で失敗したら、入れたかけらを消す */
+/** 作品を他の端末へ送る（受け渡し箱に入れる）。途中で失敗したら、入れたかけらを消す */
 export async function sendWork(workId: string, onProgress?: (done: number, total: number) => void): Promise<{ parts: number; bytes: number }> {
   const stores = await collectWork(workId);
   const work = stores.works[0] as Row;
@@ -125,7 +125,7 @@ export async function sendWork(workId: string, onProgress?: (done: number, total
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const b64 = bytesToB64(bytes);
   if (b64.length > MAX_SEND_CHARS)
-    throw new Error(`この作品は大きすぎて送れません（約${Math.round(bytes.length / 1e6)}MB）。設定 →「バックアップ（ZIP）」で保存して、AirDrop でもう一方の端末へ送り、「ZIPから復元」で読み込んでください。`);
+    throw new Error(`この作品は大きすぎて送れません（約${Math.round(bytes.length / 1e6)}MB）。設定 →「バックアップ（ZIP）」で保存して、AirDrop で他の端末へ送り、「ZIPから復元」で読み込んでください。`);
   const parts = splitParts(b64);
   const me = thisDevice();
   const batch = newId('snd');
@@ -209,7 +209,7 @@ export function groupDeviceItems(items: DeviceItem[], myDevice: string): DeviceG
       ids: sorted.map((x) => x.id),
       workId: sorted[0].meta.workId ?? '',
       workTitle: sorted[0].meta.workTitle ?? sorted[0].title,
-      deviceName: sorted[0].meta.deviceName ?? 'ほかの端末',
+      deviceName: sorted[0].meta.deviceName ?? '他の端末',
       mine: sorted[0].meta.device === myDevice,
       complete: Array.from({ length: parts }, (_, i) => i + 1).every((n) => nums.has(n)),
       size: sorted.reduce((a, x) => a + x.size, 0),

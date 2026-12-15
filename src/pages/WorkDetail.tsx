@@ -11,10 +11,11 @@ import { SlotChip } from '../components/slot';
 import CastCard from './CastCard';
 import WorkAiCard from '../components/WorkAiCard';
 import { NextStepCard, StepBars, progressOf } from '../components/NextStep';
-import { StoryLinks } from './StoryPages';
+import { CheckLinkCard, StoryLinks } from './StoryPages';
 import { WORK_STATUS_LABEL, type Work, type WorkStatus } from '../db/types';
 import { navigate } from '../lib/router';
-import { Card, Confirm, fmtDate, toast, useAsync } from '../components/ui';
+import { Card, Confirm, FoldContext, GrowTextarea, fmtDate, toast, useAsync } from '../components/ui';
+import { useObjectUrl } from '../components/slot';
 
 export default function WorkDetail({ id }: { id: string }) {
   const { data, error } = useAsync(() => getWork(id), [id]);
@@ -84,6 +85,7 @@ function Editor({ initial }: { initial: Work }) {
   };
 
   return (
+    <FoldContext.Provider value={WORK_FOLD}>
     <div className="stack">
       <div className="save-line" aria-live="polite">
         {save === 'saved' && <span className="ok-text">✓ 保存済み</span>}
@@ -92,12 +94,6 @@ function Editor({ initial }: { initial: Work }) {
         {save === 'error' && <span className="error">保存できませんでした</span>}
         <span className="muted small">更新 {fmtDate(work.updatedAt)}</span>
       </div>
-
-      <WorkNextStep workId={work.id} workTitle={work.title} />
-
-      <Episodes workId={work.id} />
-
-      <WorkAiCard workId={work.id} />
 
       <Card title="基本">
         <label className="field">
@@ -127,9 +123,10 @@ function Editor({ initial }: { initial: Work }) {
             ))}
           </div>
         </div>
+        <WorkNextStep workId={work.id} workTitle={work.title} />
         <label className="field">
           <span className="field-label">次の作業</span>
-          <textarea
+          <GrowTextarea
             className="input textarea"
             rows={3}
             value={next}
@@ -151,15 +148,15 @@ function Editor({ initial }: { initial: Work }) {
       <Card title="作品の設計">
         {(
           [
-            ['theme', 'テーマ', 2, '例：本当の友だちって何だろう'],
+            ['theme', '伝えたいこと', 2, '例：本当の友だちって何だろう'],
             ['direction', '方向性', 3, '例：笑えて最後に少し泣ける学園ギャグ。1話完結、毎話4〜8ページ'],
-            ['longPlan', '長期構成', 6, '例：1〜5話 出会い編／6〜10話 すれ違い編／最終話 卒業'],
+            ['longPlan', '全体構成', 6, '例：1〜5話 出会い編／6〜10話 すれ違い編／最終話 卒業'],
             ['drawingGuide', '作画指示文（予備）', 8, '例：添付の画像ネームのコマ割り・人物の配置どおりに、キャラ参照画像の画風で白黒マンガとして清書してください。セリフはテキストネームのとおりに吹き出しへ…'],
           ] as const
         ).map(([key, label, rows, ph]) => (
           <label className="field" key={key}>
             <span className="field-label">{label}</span>
-            <textarea
+            <GrowTextarea
               className="input textarea"
               rows={rows}
               value={design[key]}
@@ -172,11 +169,17 @@ function Editor({ initial }: { initial: Work }) {
             />
           </label>
         ))}
-        <span className="muted small">入力は自動で保存されます。作画指示文（予備）は、ページの画像ネームに「AIへの指示文」が無いときだけ、完成原稿の画面の「作画用に書き出す」で使います。</span>
+        <span className="muted small">欄を押すと広がります。入力は自動で保存されます。作画指示文（予備）は、ページの画像ネームに「AIへの指示文」が無いときだけ、完成原稿の画面の「作画用に書き出す」で使います。</span>
       </Card>
+
+      <Episodes workId={work.id} />
 
       {/* 手軽コースはサーバーの受け渡し箱が無いので、ファイルで運ぶ */}
       {LITE ? <WorkFileSendCard workId={work.id} /> : <DeviceSendCard workId={work.id} workTitle={work.title} />}
+
+      <CheckLinkCard workId={work.id} />
+
+      <WorkAiCard workId={work.id} />
 
       <Card title="削除">
         <p className="muted small">削除すると「一時保管」に移ります。設定の一時保管から元に戻せます。</p>
@@ -212,23 +215,34 @@ function Editor({ initial }: { initial: Work }) {
         />
       )}
     </div>
+    </FoldContext.Provider>
   );
 }
 
-/** 作品の画面の一番上：まだ終わっていない最初の話の「次の一歩」 */
+/** 作品の画面の枠：最初は「基本」だけ開く。開け閉めはこの端末で覚える */
+const WORK_FOLD = { scope: 'work', openByDefault: ['基本'] };
+
+/** 「基本」の中：まだ終わっていない最初の話の進み具合と「次の一歩」 */
 function WorkNextStep({ workId, workTitle }: { workId: string; workTitle: string }) {
   const { data } = useAsync(async () => {
     const [eps, props] = await Promise.all([listEpisodes(workId), listWorkProposals(workId)]);
     return { eps, props };
   }, [workId]);
-  if (!data || data.eps.length === 0) return null;
+  if (!data) return null;
+  if (data.eps.length === 0)
+    return (
+      <div className="field">
+        <span className="field-label">進捗状況</span>
+        <span className="muted small">まだ話がありません。下の「話」を開くと、第1話を追加できます。</span>
+      </div>
+    );
   const sorted = [...data.eps].sort((a, b) => a.number - b.number);
   const target = sorted.map((ep) => ({ ep, p: progressOf(ep, data.props) })).find((x) => x.p.next) ?? null;
   if (!target) {
     const last = sorted[sorted.length - 1];
-    return <NextStepCard ep={last} p={progressOf(last, data.props)} workTitle={workTitle} openEpisode eyebrow="次の一歩" />;
+    return <NextStepCard ep={last} p={progressOf(last, data.props)} workTitle={workTitle} openEpisode eyebrow="進捗状況" />;
   }
-  return <NextStepCard ep={target.ep} p={target.p} workTitle={workTitle} openEpisode eyebrow="次の一歩" />;
+  return <NextStepCard ep={target.ep} p={target.p} workTitle={workTitle} openEpisode eyebrow="進捗状況" />;
 }
 
 /** 話を追加するときに選べるページ数（ほかの数は欄に入力） */
@@ -353,6 +367,7 @@ function EpisodeRow({ ep, ps }: { ep: Episode; ps: Proposal[] }) {
   return (
     <li>
       <button className="list-btn" onClick={() => navigate(`/episodes/${ep.id}`)}>
+        <EpThumb ep={ep} />
         <span className="list-main">
           <span className="list-title">
             第{ep.number}話{ep.title && ` ${ep.title}`}
@@ -372,6 +387,13 @@ function EpisodeRow({ ep, ps }: { ep: Episode; ps: Proposal[] }) {
       </button>
     </li>
   );
+}
+
+/** 話のイメージ画像（あらすじの「絵で見る」で入れた1枚）。無ければ何も出さない */
+function EpThumb({ ep }: { ep: Episode }) {
+  const url = useObjectUrl(ep.flowImage);
+  if (!ep.flowImage || !url) return null;
+  return <img className="ep-thumb" src={url} alt="" />;
 }
 
 /** 章の追加・名前変更・並べ替え・削除 */

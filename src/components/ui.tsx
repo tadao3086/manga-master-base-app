@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { withReconnect } from '../db/db';
 
 /** 読み込み＋再読み込み */
@@ -20,7 +20,18 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   return { data, error, reload };
 }
 
+/** たためる枠にする範囲（作品の画面）。scope ごとに開け閉めを覚える。openByDefault の枠だけ最初から開く */
+export const FoldContext = createContext<{ scope: string; openByDefault: string[] } | null>(null);
+
+/** 枠の名前から覚える名前を作る（「登場キャラ（3）」→「登場キャラ」） */
+function foldKeyOf(title: ReactNode): string | null {
+  return typeof title === 'string' ? title.replace(/[（(].*$/, '').trim() || null : null;
+}
+
 export function Card({ title, children, right }: { title?: ReactNode; children: ReactNode; right?: ReactNode }) {
+  const fold = useContext(FoldContext);
+  const key = fold && title ? foldKeyOf(title) : null;
+  if (fold && key) return <FoldCard storeKey={`mmb:fold:${fold.scope}:${key}`} defaultOpen={fold.openByDefault.includes(key)} title={title} right={right}>{children}</FoldCard>;
   return (
     <section className="card">
       {(title || right) && (
@@ -31,6 +42,63 @@ export function Card({ title, children, right }: { title?: ReactNode; children: 
       )}
       {children}
     </section>
+  );
+}
+
+function readFold(k: string, d: boolean): boolean {
+  try {
+    const v = localStorage.getItem(k);
+    return v === null ? d : v === '1';
+  } catch {
+    return d;
+  }
+}
+
+/** 押すと開く・閉じる枠。開け閉めはこの端末に覚えておく */
+function FoldCard({ storeKey, defaultOpen, title, right, children }: { storeKey: string; defaultOpen: boolean; title: ReactNode; right?: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(() => readFold(storeKey, defaultOpen));
+  const toggle = () => {
+    const v = !open;
+    setOpen(v);
+    try {
+      localStorage.setItem(storeKey, v ? '1' : '0');
+    } catch {
+      /* 覚えられなくても開け閉めはする */
+    }
+  };
+  return (
+    <section className={open ? 'card fold open' : 'card fold'}>
+      <div className="card-head">
+        <button type="button" className="fold-btn" aria-expanded={open} onClick={toggle}>
+          <h2>{title}</h2>
+          <span className="fold-mark" aria-hidden>
+            {open ? '▲' : '▼'}
+          </span>
+        </button>
+        {open && right}
+      </div>
+      {open && children}
+    </section>
+  );
+}
+
+/** ふだんは狭く、押して入力するときだけ広がる入力欄 */
+export function GrowTextarea({ idleRows = 1, rows = 4, className = '', onFocus, onBlur, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { idleRows?: number }) {
+  const [on, setOn] = useState(false);
+  return (
+    <textarea
+      {...rest}
+      rows={on ? rows : idleRows}
+      className={`${className} ${on ? 'grow-on' : 'grow-idle'}`}
+      onFocus={(e) => {
+        setOn(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setOn(false);
+        onBlur?.(e);
+      }}
+    />
   );
 }
 
