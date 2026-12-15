@@ -19,12 +19,14 @@ export function SafariNotice({ force = false }: { force?: boolean }) {
   if (!force && (gone || !isIos() || isStandalone() || hidden())) return null;
   return (
     <>
+      {/* 0.54.0：「7日後にまた知らせる」だと消えることが分からなかったので、右上の×で閉じる形に（2026-12-15 本人の希望） */}
       <div className="notice safari-notice">
         <button className="safari-main" onClick={() => setOpen(true)}>
-          📱 Safariのままだと、しばらく開かないうちに作品が消えることがあります。ホーム画面に追加して使いましょう ›
+          📱 Safariのままだと、作品が消えることがあります。ホーム画面に追加して使いましょう ›
         </button>
         <button
-          className="safari-later"
+          className="safari-close"
+          aria-label="この知らせを閉じる（7日後にまた出ます）"
           onClick={() => {
             try {
               localStorage.setItem(KEY, String(Date.now() + 7 * 86400_000));
@@ -34,8 +36,9 @@ export function SafariNotice({ force = false }: { force?: boolean }) {
             setGone(true);
           }}
         >
-          7日後にまた知らせる
+          ×
         </button>
+        <span className="safari-note">×を押すと消えて、7日後にまた出ます</span>
       </div>
       {open && (
         <Modal title="ホーム画面に追加して使う" onClose={() => setOpen(false)}>

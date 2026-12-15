@@ -25,10 +25,10 @@ const page = b.pages()[0] ?? (await b.newPage());
 
 let srv = await serve(oldDir);
 await page.goto(B + '/');
-await page.getByText('次の制作').waitFor();
+await page.getByText('作品の進捗').waitFor();
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 20000 }).catch(() => {});
 await page.reload();
-await page.getByText('次の制作').waitFor();
+await page.getByText('作品の進捗').waitFor();
 ok(await page.evaluate(() => !!navigator.serviceWorker.controller), '古い版（0.3.0）の画面の控えが入った状態を再現');
 await page.getByRole('button', { name: '作品', exact: true }).click();
 await page.getByLabel('作品名').fill('移行テスト作品');
@@ -51,7 +51,7 @@ ok((await page.content()).includes('0.4.1'), 'version.json が開け、0.4.1 と
 await page.goto(B + '/login');
 await page.fill('#pw', 'e2e-test-pass');
 await page.click('button[type=submit]');
-await page.getByText('次の制作').waitFor();
+await page.getByText('作品の進捗').waitFor();
 await page.goto(B + '/works');
 await page.getByText('移行テスト作品').waitFor();
 ok(true, 'ログイン後、前に保存した作品がそのまま残っている');

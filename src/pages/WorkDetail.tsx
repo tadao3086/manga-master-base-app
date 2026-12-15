@@ -140,7 +140,7 @@ function Editor({ initial }: { initial: Work }) {
             }}
             onBlur={flush}
           />
-          <span className="muted small">ここに書いた内容はホームの「次の制作」に並びます。</span>
+          <span className="muted small">ここに書いた内容はホームの「次の作業」に並びます。</span>
         </label>
       </Card>
 

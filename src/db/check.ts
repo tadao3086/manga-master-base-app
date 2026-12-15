@@ -135,9 +135,9 @@ export async function checkWork(workId: string): Promise<Issue[]> {
   const waiting = mems.filter((m) => !m.approved).length;
   if (waiting) add('info', '制作記憶', `承認待ちの制作記憶が${waiting}件あります（承認するまで引き継ぎに使いません）`, `/works/${workId}/memory`);
 
-  // 受信箱
+  // 振り分け窓口
   const old = sources.filter((s) => s.origin === 'inbox' && s.status === 'pending' && s.workId === workId && Date.now() - new Date(s.createdAt).getTime() > PENDING_DAYS * 86400000).length;
-  if (old) add('info', '受信箱', `${PENDING_DAYS}日以上、確認待ちのままのものが${old}件あります`, '/inbox');
+  if (old) add('info', '振り分け窓口', `${PENDING_DAYS}日以上、確認待ちのままのものが${old}件あります`, '/inbox');
 
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'warn' ? -1 : 1));
 }

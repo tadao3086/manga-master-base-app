@@ -106,7 +106,7 @@ for (const [label, width, height] of [
   await page.getByText('ChatGPTに見せるのをやめました（端末の作品データは消えません）').waitFor();
   ok(!st.bundles.some((b) => b.work_id === workId), 'どのAIにも見せなくなったら、サーバーの作品情報を消す');
 
-  // AIから届いた案：下のメニューに数字 → 受信箱を開くと自動で受け取る → 全文 → 登録して採用の画面へ
+  // AIから届いた案：下のメニューに数字 → 振り分け窓口を開くと自動で受け取る → 全文 → 登録して採用の画面へ
   await page.getByRole('button', { name: '＋ 第1話を追加' }).click();
   await page.getByRole('button', { name: '追加', exact: true }).click();
   await page.waitForURL(/\/episodes\//);
@@ -115,10 +115,10 @@ for (const [label, width, height] of [
   st.inbox = 1;
   await page.getByRole('button', { name: '作品', exact: true }).click();
   await page.locator('.nav-badge', { hasText: '1' }).waitFor();
-  ok(true, '下のメニューの受信箱に、届いた件数の数字が出る');
-  await page.getByRole('button', { name: '受信箱', exact: true }).click();
+  ok(true, '下のメニューの振り分け窓口に、届いた件数の数字が出る');
+  await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
   await page.getByText('AIから届いた 1件を受け取りました').waitFor();
-  ok(st.inbox === 0, '受信箱を開くと、押さなくても自動で受け取る');
+  ok(st.inbox === 0, '振り分け窓口を開くと、押さなくても自動で受け取る');
   ok((await page.getByText(/受け取る ›/).count()) === 0, '「受け取る」ボタンはもう出ない');
   await page.locator('.inbox-title-btn', { hasText: '入口マンガのストーリー' }).click();
   await page.locator('.modal pre.raw', { hasText: '散らかったミミ' }).waitFor();
@@ -155,10 +155,10 @@ for (const [label, width, height] of [
   await page.waitForFunction(() => document.querySelector('.guide-step.now .guide-title')?.textContent?.startsWith('Claudeに頼む'));
   ok(true, '手順ガイド：更新すると「Claudeに頼む」がいまここになる');
   ok((await page.locator('.ai-sync').count()) === 0, '手順ガイドがあるときは、作品情報の帯を重ねて出さない');
-  // Claude からテキストネームが届く → 受信箱 → 登録 → 話の画面に戻ると「1ページ目を採用」がいまここ
+  // Claude からテキストネームが届く → 振り分け窓口 → 登録 → 話の画面に戻ると「1ページ目を採用」がいまここ
   st.items = [{ id: 'ai_2', ai: 'Claude', work_id: workId, kind: 'textname', episode_id: epId, page: 1, title: '1ページのテキストネーム', body: '1コマ目：夜の部屋', base_version_id: null, created_at: new Date().toISOString() }];
   st.inbox = 1;
-  await bar.getByRole('button', { name: '受信箱を開く ›' }).click();
+  await bar.getByRole('button', { name: '振り分け窓口を開く ›' }).click();
   await page.getByText('AIから届いた 1件を受け取りました').waitFor();
   await page.locator('.inbox-item', { hasText: '1ページのテキストネーム' }).getByRole('button', { name: '案として登録' }).click();
   await page.waitForURL(/\/p\/1\/textname$/);

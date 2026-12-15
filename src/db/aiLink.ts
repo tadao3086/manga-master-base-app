@@ -102,7 +102,7 @@ export async function revokeAiToken(id: string): Promise<void> {
   await call(`/api/ai/tokens/${encodeURIComponent(id)}/revoke`, { method: 'POST' });
 }
 
-/** AIから直接届いたものを、アプリの受信箱に入れる（入れられたものだけサーバーから消す） */
+/** AIから直接届いたものを、アプリの振り分け窓口に入れる（入れられたものだけサーバーから消す） */
 export async function pullAiInbox(): Promise<{ got: number; failed: number }> {
   const { items } = await call<{ items: ServerInboxItem[] }>('/api/ai/inbox', { method: 'GET', headers: {} });
   const done: string[] = [];

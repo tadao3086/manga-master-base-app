@@ -196,7 +196,7 @@ export default {
 
     // 認証の案内は使っていない（合言葉方式）。AIの接続確認が迷わないよう、はっきり「無い」と返す
     if (path.startsWith('/.well-known/oauth')) return withHeaders(new Response('Not Found', { status: 404 }));
-    // AIとの直接連携（MCP）：ログインではなく、AIごとの合言葉で確かめる。許可された作品を読むことと、案を受信箱に出すことだけ
+    // AIとの直接連携（MCP）：ログインではなく、AIごとの合言葉で確かめる。許可された作品を読むことと、案を振り分け窓口に出すことだけ
     if (path === '/mcp' || path.startsWith('/mcp/')) return withHeaders(await handleMcp(req, env.AI_DB, path));
     // MANGA BLOCKING・CHARACTER BASE との受け渡し箱：ログインではなく、本人が作った連携コードで確かめる
     if (path.startsWith('/link/v1/')) return withHeaders(await handleLinkPublic(req, env.AI_DB, path));

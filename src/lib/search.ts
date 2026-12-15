@@ -10,7 +10,7 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
   official: '正式版',
   proposal: 'AIの案',
   material: '資料',
-  inbox: '受信箱',
+  inbox: '振り分け窓口',
   foreshadow: '伏線',
   timeline: '時系列',
   charref: 'キャラ',
@@ -20,7 +20,7 @@ export const TYPE_GROUPS: { key: string; label: string; types: DocType[] }[] = [
   { key: 'all', label: '全種類', types: [] },
   { key: 'official', label: '正式版', types: ['official'] },
   { key: 'proposal', label: 'AIの案', types: ['proposal'] },
-  { key: 'material', label: '資料・受信箱', types: ['material', 'inbox'] },
+  { key: 'material', label: '資料・振り分け窓口', types: ['material', 'inbox'] },
   { key: 'decision', label: '決定事項・記憶', types: ['decision', 'memory'] },
   { key: 'rule', label: '制作ルール', types: ['rule'] },
   { key: 'work', label: '作品・話', types: ['work', 'episode'] },
@@ -35,7 +35,7 @@ export interface SearchDoc {
   title: string;
   where: string; // どこにあるか（作品 / 第◯話 / ◯ページ / どのAIの案か）
   text: string; // 探す対象の文
-  href: string | null; // 押したときに開く画面（資料・受信箱は null：その場で開く）
+  href: string | null; // 押したときに開く画面（資料・振り分け窓口は null：その場で開く）
   workId: string | null;
   updatedAt: string;
 }

@@ -98,9 +98,9 @@ export default function NameCheckView({ episodeId, itemId }: { episodeId: string
         </Card>
       ) : res.findings.length === 0 ? (
         <Card>
-          <p className="warn-text small">指摘を読み取れませんでした。AIの返事が決まった形（「## 指摘1」と「- 場所:」などの行）になっていない可能性があります。受信箱で全文を読んで確かめてください。</p>
+          <p className="warn-text small">指摘を読み取れませんでした。AIの返事が決まった形（「## 指摘1」と「- 場所:」などの行）になっていない可能性があります。振り分け窓口で全文を読んで確かめてください。</p>
           <button className="btn small" onClick={() => navigate('/inbox')}>
-            受信箱を開く
+            振り分け窓口を開く
           </button>
         </Card>
       ) : (

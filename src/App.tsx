@@ -27,7 +27,7 @@ import { LITE } from './lib/mode';
 const NAV: { path: string; label: string; icon: string; match: Route['name'][] }[] = [
   { path: '/', label: 'ホーム', icon: '⌂', match: ['home'] },
   { path: '/works', label: '作品', icon: '▤', match: ['works', 'work', 'episode', 'slot', 'namecheck', 'foreshadows', 'flow', 'timeline', 'decisions', 'memory', 'rules', 'check'] },
-  { path: '/inbox', label: '受信箱', icon: '⇩', match: ['inbox'] },
+  { path: '/inbox', label: '振り分け窓口', icon: '⇩', match: ['inbox'] },
   { path: '/library', label: '資料庫', icon: '⌕', match: ['library'] },
   { path: '/requests', label: 'AIへの制作依頼', icon: '➚', match: ['requests', 'request'] },
 ];
@@ -38,7 +38,7 @@ const TITLE: Record<Route['name'], string> = {
   work: '作品',
   episode: '話',
   slot: '正式版と案',
-  inbox: '受信箱',
+  inbox: '振り分け窓口',
   library: '資料庫',
   requests: 'AIへの制作依頼',
   request: 'AIへの制作依頼',
@@ -190,7 +190,7 @@ function Page({ route }: { route: Route }) {
   }
 }
 
-/** 下のメニューの受信箱の数字：確認待ち＋AIから届いてまだ受け取っていないもの。画面を移るたび・受信箱が変わったときに数え直す */
+/** 下のメニューの振り分け窓口の数字：確認待ち＋AIから届いてまだ受け取っていないもの。画面を移るたび・振り分け窓口が変わったときに数え直す */
 function useInboxCount(routeName: string): number {
   const [n, setN] = useState(0);
   const [tick, setTick] = useState(0);

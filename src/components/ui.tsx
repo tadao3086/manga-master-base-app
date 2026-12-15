@@ -138,7 +138,7 @@ export function toast(msg: string, kind: 'ok' | 'error' = 'ok') {
   el.textContent = msg;
   el.className = `toast show ${kind}`;
   window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el && (el.className = 'toast'), kind === 'error' ? 5000 : 2200);
+  toastTimer = window.setTimeout(() => el && (el.className = 'toast'), kind === 'error' ? Math.min(12000, Math.max(5000, msg.length * 90)) : 2200);
 }
 
 export function fmtDate(iso: string | null | undefined): string {

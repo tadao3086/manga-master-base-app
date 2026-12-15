@@ -1,4 +1,4 @@
-// 検索の材料を集める（一時保管＝削除したものは入れない。片付けた受信箱も含める）
+// 検索の材料を集める（一時保管＝削除したものは入れない。片付けた振り分け窓口も含める）
 import { db } from './db';
 import { latestSnapshot } from './charbase';
 import { resolveRef } from './charrefs';
@@ -112,6 +112,6 @@ export async function buildSearchDocs(): Promise<SearchDoc[]> {
       updatedAt: r.updatedAt,
     });
   }
-  // 作品を削除（一時保管）すると、その作品の話・案なども検索に出さない。資料・受信箱は残す
+  // 作品を削除（一時保管）すると、その作品の話・案なども検索に出さない。資料・振り分け窓口は残す
   return docs.filter((x) => x.type === 'material' || x.type === 'inbox' || (x.type === 'rule' && x.workId === null) || (x.workId !== null && wName.has(x.workId)));
 }

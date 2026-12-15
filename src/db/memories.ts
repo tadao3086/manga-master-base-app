@@ -37,7 +37,7 @@ export async function addMemory(workId: string, i: { title: string; text: string
   return m;
 }
 
-/** 受信箱の1件から「承認待ち」の制作記憶を作る（原文は受信箱にそのまま残る） */
+/** 振り分け窓口の1件から「承認待ち」の制作記憶を作る（原文は振り分け窓口にそのまま残る） */
 export async function memoryFromInbox(inboxId: string, workId: string): Promise<Memory> {
   const d = await db();
   const it = (await d.get('sources', inboxId)) as InboxItem | undefined;
@@ -103,7 +103,7 @@ export async function trashMemory(id: string): Promise<void> {
   await tx.done;
 }
 
-/** AIに話し合いの要約を書いてもらう依頼文（答えは受信箱へ → 「制作記憶に入れる」→ 承認） */
+/** AIに話し合いの要約を書いてもらう依頼文（答えは振り分け窓口へ → 「制作記憶に入れる」→ 承認） */
 export function makeSummaryRequest(t: { workId: string; workTitle: string }): string {
   return [
     '【お願い】この会話で話し合った内容を、あとで別のAIが続きから作業できるように要約してください。先頭の --- から --- までの見出しはそのまま付け、sourceAI だけあなたの名前に書き換えてください。',
