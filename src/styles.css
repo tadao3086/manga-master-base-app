@@ -1201,3 +1201,6 @@ select.input { appearance: auto; background: #fff; }
 .guide-step.now .guide-btns {
   align-items: stretch;
 }
+.guide-step.now .guide-btns .guide-btn {
+  align-self: stretch;
+}
