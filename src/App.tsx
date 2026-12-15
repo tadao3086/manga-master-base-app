@@ -5,6 +5,7 @@ import WorkDetail from './pages/WorkDetail';
 import Settings from './pages/Settings';
 import Library from './pages/Library';
 import EpisodeView from './pages/EpisodeView';
+import NameCheckView from './pages/NameCheck';
 import SlotView from './pages/SlotView';
 import FinalArtView from './pages/FinalArtView';
 import CharactersPage from './pages/CharacterBase';
@@ -25,7 +26,7 @@ import { LITE } from './lib/mode';
 
 const NAV: { path: string; label: string; icon: string; match: Route['name'][] }[] = [
   { path: '/', label: 'ホーム', icon: '⌂', match: ['home'] },
-  { path: '/works', label: '作品', icon: '▤', match: ['works', 'work', 'episode', 'slot', 'foreshadows', 'flow', 'timeline', 'decisions', 'memory', 'rules', 'check'] },
+  { path: '/works', label: '作品', icon: '▤', match: ['works', 'work', 'episode', 'slot', 'namecheck', 'foreshadows', 'flow', 'timeline', 'decisions', 'memory', 'rules', 'check'] },
   { path: '/inbox', label: '受信箱', icon: '⇩', match: ['inbox'] },
   { path: '/library', label: '資料庫', icon: '⌕', match: ['library'] },
   { path: '/requests', label: 'AIへの制作依頼', icon: '➚', match: ['requests', 'request'] },
@@ -53,6 +54,7 @@ const TITLE: Record<Route['name'], string> = {
   rules: '制作ルール',
   memory: '制作記憶',
   check: '整合性チェック',
+  namecheck: '整合性チェックの結果',
   notfound: 'ページが見つかりません',
 };
 
@@ -138,6 +140,8 @@ function Page({ route }: { route: Route }) {
       return <WorkDetail id={route.params.id} />;
     case 'episode':
       return <EpisodeView id={route.params.id} />;
+    case 'namecheck':
+      return <NameCheckView key={`${route.params.id}/${route.params.item}`} episodeId={route.params.id} itemId={route.params.item || undefined} />;
     case 'slot':
       if (route.params.kind === 'finalart') return <FinalArtView key={`${route.params.id}-${route.params.page}`} episodeId={route.params.id} page={Number(route.params.page)} />;
       // ページや種類が変わったら作り直す（前のページの編集中の文を次のページへ持ち越さないため）

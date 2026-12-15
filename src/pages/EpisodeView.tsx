@@ -14,6 +14,7 @@ import { importNameReturn, planNameImport, type ImportPlanRow } from '../db/name
 import { ArrivedForEpisode, pagesLabel, useArrivals } from '../components/Arrivals';
 import { clearArrived, loadArrived, targetOf, type ArrivedGroup } from '../db/blockingLink';
 import AiSyncBar from '../components/AiSyncBar';
+import NameCheckCard from '../components/NameCheckCard';
 import { NextStepCard, progressOf } from '../components/NextStep';
 
 export default function EpisodeView({ id }: { id: string }) {
@@ -123,6 +124,7 @@ export default function EpisodeView({ id }: { id: string }) {
               </span>
             </button>
           </Card>
+          <NameCheckCard ep={ep} />
           <Card title="ページごとのネームと完成原稿">
             <p className="flow-origin">画像ネームのコマ割り・人物・吹き出しは、ホーム画面の「M.BLOCKING」で作ります（流れの ③）。できたら下のボタンで取り込みます。</p>
             <button className="btn small wide import-btn" onClick={() => setImporting(true)}>

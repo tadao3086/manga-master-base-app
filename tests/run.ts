@@ -44,6 +44,9 @@ import { buildDrawingText, pickInstructions } from '../src/lib/drawingKit';
 import { normalize, searchDocs } from '../src/lib/search';
 import { getEpisode, createChapter, listChapters, moveChapter, renameChapter, trashChapter, addProposal, createEpisode, listAdoptions, listProposals, setProposalStatus, summarize, trashEpisode, trashProposal, updateEpisode } from '../src/db/manga';
 
+import { applyCheckFixes, loadCheckScreen, nameCheckState, saveCheckReview } from '../src/db/nameCheck';
+import { CHECK_CATEGORIES, applyFixes, check1Items, pageFromPlace, parseFindings, summaryLine } from '../src/lib/nameCheck';
+
 let passed = 0;
 async function t(name: string, fn: () => Promise<void>) {
   try {
@@ -1955,6 +1958,150 @@ await t('前の版（保存の版4）のデータに、自分で作ったキャ�
   assert.equal((await getWork('work_old'))?.title, '前の版の作品');
   assert.deepEqual(await listOwnChars(), []);
   assert.equal((await d.get('meta', 'formatVersion'))?.value, DATA_FORMAT_VERSION);
+});
+
+await t('整合性チェック①：依頼文・受け取り・指摘ごとの判断・テキストネームへの反映・再チェック', async () => {
+  const total = CHECK_CATEGORIES.reduce((n, c) => n + c.items.length, 0);
+  assert.equal(CHECK_CATEGORIES.length, 12);
+  assert.equal(total, 67);
+  assert.equal(check1Items().length, 61);
+  const w = await createWork('整合性チェックの作品');
+  const ep = await createEpisode(w.id, { pageCount: 3 });
+  // テキストネームの正式版がまだないと頼めない
+  await assert.rejects(() => createRequest({ workId: w.id, episodeId: ep.id, purpose: 'namecheck' }), /テキストネーム/);
+  const tn1 = '■右上コマ\n表情・しぐさ：パパがベッドで目を覚ます。\n・パパ「ふあぁ」\n';
+  const tn2 = '■中段\n・姉「パパ、エプロン！」\n・妹「えぷろん！」\n';
+  for (const [page, content] of [[1, tn1], [2, tn2]] as const) {
+    const p = await addProposal(ep.id, { kind: 'textname', page, ai: 'Claude', content });
+    await setProposalStatus(p.id, 'adopted');
+  }
+  assert.equal((await nameCheckState((await getEpisode(ep.id))!)).kind, 'none');
+  const req = await createRequest({ workId: w.id, episodeId: ep.id, purpose: 'namecheck' });
+  assert.equal(req.page, null);
+  assert.equal((await nameCheckState((await getEpisode(ep.id))!)).kind, 'requested');
+  await updateRequest(req.id, { intentional: '3ページの靴が左右反対はギャグ' });
+  const r1 = (await getRequest(req.id))!;
+  const h = await gatherHandoff(r1);
+  const text = currentText(r1, h);
+  assert.ok(text.includes('整合性チェックのやり方'));
+  assert.ok(text.includes('3ページの靴が左右反対はギャグ'));
+  assert.ok(text.includes('1ページのテキストネーム') && text.includes('2ページのテキストネーム'));
+  assert.ok(text.includes('3ページは正式版のテキストネームがありません'));
+  assert.ok(text.includes('kind: namecheck'));
+  await markSent(req.id, text, refVersionsOf(h));
+
+  const reply = [
+    '---',
+    `requestId: ${req.id}`,
+    'kind: namecheck',
+    'sourceAI: Claude',
+    '---',
+    '## 指摘1',
+    '- 場所: 1ページ ■右上コマ',
+    '- 項目: 服・持ち物・状態のつながり／衣装',
+    '- 重さ: 要修正',
+    '- 問題: 寝起きなのに服の指定がない。',
+    '- 修正前: 表情・しぐさ：パパがベッドで目を覚ます。',
+    '- 修正案: 表情・しぐさ：パパがベッドで目を覚ます。パジャマ（水色のしましま上下）。',
+    '',
+    '## 指摘2',
+    '- 場所: 2ページ 中段',
+    '- 項目: 演出とコマの見せ方／視線',
+    '- 重さ: 注意',
+    '- 問題: 娘2人がパパを見ていない。',
+    '- 修正前:',
+    '  ・姉「パパ、エプロン！」',
+    '- 修正案:',
+    '  ・姉（パパを見上げて）「パパ、エプロン！」',
+    '',
+    '## 指摘3',
+    '- 場所: 2ページ 中段',
+    '- 項目: セリフと言葉／誤字・表記ゆれ',
+    '- 重さ: 注意',
+    '- 問題: 「えぷろん」の表記。',
+    '- 修正前: 本文にない文',
+    '- 修正案: 直した文',
+    '',
+    '## 指摘4',
+    '- 場所: 1ページ',
+    '- 項目: 話の組み立て／オチと結末',
+    '- 重さ: 確認',
+    '- 問題: パパのあくびはわざとですか？',
+    '- 修正前: ・パパ「ふあぁ」',
+    '',
+    '以上です。',
+  ].join('\n');
+  const [item] = await ingest(reply);
+  assert.equal(item.kind, 'namecheck');
+  assert.equal(item.episodeId, ep.id);
+  assert.equal(item.page, null);
+  assert.deepEqual(item.problems, []);
+  assert.equal(item.title, '整合性チェック 第1話 指摘4件');
+  await assert.rejects(() => fileInboxItem(item.id), /案にはしません/);
+  const st = await nameCheckState((await getEpisode(ep.id))!);
+  assert.equal(st.kind, 'result');
+  if (st.kind === 'result') assert.equal(summaryLine(st.res.findings), '指摘 4件（要修正 1・注意 2・確認 1）');
+
+  // 判断：1は採用、2は手で直して採用、3は採用（でも本文に無い）、4はわざと
+  await saveCheckReview(item.id, '1', { status: 'adopt' });
+  await saveCheckReview(item.id, '2', { status: 'adopt', text: '・姉（パパを見上げて、指さして）「パパ、エプロン！」' });
+  await saveCheckReview(item.id, '3', { status: 'adopt' });
+  const mid = await saveCheckReview(item.id, '4', { status: 'skip', reason: 'intended' });
+  assert.equal(mid.checkDoneAt ?? null, null); // 採用したものがまだ反映されていない
+  const out = await applyCheckFixes(item.id);
+  assert.deepEqual(out.pages, [{ page: 1, no: 2 }, { page: 2, no: 2 }]);
+  assert.deepEqual(out.manual, ['3']);
+  const o1 = await getOfficial(ep.id, 'textname', 1);
+  assert.equal(o1.current?.no, 2);
+  assert.equal(o1.current?.reason, 'check');
+  assert.equal(o1.current?.sourceAi, 'Claude（指摘1）');
+  assert.ok(o1.current?.content.includes('パジャマ（水色のしましま上下）'));
+  assert.ok(o1.current?.content.includes('・パパ「ふあぁ」')); // 見送った所は変えない
+  assert.equal(o1.versions.length, 2); // 前の版は残る
+  const o2 = await getOfficial(ep.id, 'textname', 2);
+  assert.equal(o2.current?.content, '■中段\n・姉（パパを見上げて、指さして）「パパ、エプロン！」\n・妹「えぷろん！」\n');
+  const done = (await listInbox()).find((x) => x.id === item.id)!;
+  assert.ok(done.checkDoneAt);
+  assert.equal(done.status, 'archived');
+  assert.deepEqual(done.checkPages, [1, 2]);
+  assert.equal(done.checkReview?.['3'].manual, true);
+  await assert.rejects(() => saveCheckReview(item.id, '1', null), /反映しています/);
+  let st2 = await nameCheckState((await getEpisode(ep.id))!);
+  assert.equal(st2.kind, 'done');
+  if (st2.kind === 'done') assert.equal(st2.changed, false);
+
+  // チェックのあとでテキストネームが変わると知らせる
+  await saveOfficialEdit(ep.id, 'textname', 1, o1.current!.content + '・パパ「よし」\n');
+  st2 = await nameCheckState((await getEpisode(ep.id))!);
+  assert.equal(st2.kind === 'done' && st2.changed, true);
+
+  // 再チェック：前回の「わざと」と判断が依頼に入る
+  const again = await createRequest({ workId: w.id, episodeId: ep.id, purpose: 'namecheck' });
+  assert.ok(again.intentional?.includes('3ページの靴が左右反対はギャグ'));
+  assert.ok(again.intentional?.includes('1ページ：パパのあくびはわざとですか？'));
+  assert.equal(again.recheck?.length, 4);
+  const againText = currentText(again, await gatherHandoff(again));
+  assert.ok(againText.includes('再チェック'));
+  assert.ok(againText.includes('採用して直した') && againText.includes('見送り（わざと）') && againText.includes('採用（手で直す）'));
+
+  // 食い違いなしの返事は、開いたらチェック済み
+  await markSent(again.id, againText, []);
+  const [clean] = await ingest(`---\nrequestId: ${again.id}\nkind: namecheck\nsourceAI: ChatGPT\n---\n食い違いは見つかりませんでした`);
+  assert.equal(clean.title, '整合性チェック 第1話 食い違いなし');
+  const scr = await loadCheckScreen(ep.id);
+  assert.equal(scr?.item.id, clean.id);
+  assert.ok(scr?.item.checkDoneAt);
+  assert.equal((await nameCheckState((await getEpisode(ep.id))!)).kind, 'done');
+
+  // 返事の読み取り（全角の数字・コードの囲み・後ろの説明文）
+  const pr = parseFindings('## 指摘１\n- 場所: p３\n- 項目: 視線\n- 重さ: 要修正\n- 問題: x\n- 修正前:\n```\nA\n\nB\n```\n- 修正案: C\n\nこれで全部です。');
+  assert.equal(pr.findings[0].page, 3);
+  assert.equal(pr.findings[0].item, '視線');
+  assert.equal(pr.findings[0].before, 'A\n\nB');
+  assert.equal(pr.findings[0].after, 'C');
+  assert.equal(applyFixes('x「A」y', [{ key: '1', before: '「A」', after: '「B」' }]).content, 'x「B」y');
+  assert.equal(pageFromPlace('表紙'), null);
+  await trashWork(w.id);
 });
 
 console.log(`\n${passed} 件成功${process.exitCode ? '（失敗あり）' : ''}`);

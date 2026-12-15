@@ -1,5 +1,6 @@
 // 制作依頼：引き継ぎ資料を組み立て、確認してからコピー／.md保存で渡す
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { nameCheckState } from '../db/nameCheck';
 import { createRequest, currentText, gatherHandoff, getRequest, listRequests, markSent, refStatus, refVersionsOf, requestOutcomes, requestTitle, trashRequest, updateRequest, type RequestOutcome } from '../db/requests';
 import { slotHref } from '../db/searchIndex';
 import { listWorks } from '../db/repo';
@@ -10,7 +11,7 @@ import { ruleLevel } from '../db/rules';
 import { navigate } from '../lib/router';
 import { Card, Confirm, Modal, PagePicker, fmtDate, toast, useAsync } from '../components/ui';
 
-const PURPOSES: RequestPurpose[] = ['story', 'textname', 'imagename', 'namedraft', 'free', 'check'];
+const PURPOSES: RequestPurpose[] = ['story', 'textname', 'imagename', 'namecheck', 'namedraft', 'free', 'check'];
 
 function useTargets() {
   return useAsync(async () => {
@@ -183,13 +184,18 @@ export function RequestEditor({ id }: { id: string }) {
     if (!r) return undefined;
     const [outs, refs, eps] = await Promise.all([requestOutcomes(), refStatus(r), (await db()).getAll('episodes') as Promise<Episode[]>]);
     const out = outs.get(r.id) ?? null;
+    // 画像ネームの下書きを頼む前に、整合性チェックがまだなら知らせる（止めはしない）
+    const ep = r.episodeId ? eps.find((e) => e.id === r.episodeId) : undefined;
+    const checkState = r.purpose === 'namedraft' && ep ? (await nameCheckState(ep)).kind : null;
     try {
-      return { r, h: await gatherHandoff(r), err: '', out, refs, eps };
+      return { r, h: await gatherHandoff(r), err: '', out, refs, eps, checkState };
     } catch (e) {
-      return { r, h: null, err: String((e as Error).message), out, refs, eps };
+      return { r, h: null, err: String((e as Error).message), out, refs, eps, checkState };
     }
   }, [id]);
   const [instruction, setInstruction] = useState<string | null>(null);
+  const [intentional, setIntentional] = useState<string | null>(null);
+  const timer2 = useRef<number>();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [secrets, setSecrets] = useState<{ list: string[]; then: () => void } | null>(null);
@@ -200,7 +206,7 @@ export function RequestEditor({ id }: { id: string }) {
   const r = data?.r;
   const h = data?.h ?? null;
   const text = useMemo(() => (r && h ? currentText(r, h) : ''), [r, h]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => () => (window.clearTimeout(timer.current), window.clearTimeout(timer2.current)), []);
 
   if (error) return <p className="error">{error}</p>;
   if (data === null) return <p className="muted">読み込み中…</p>;
@@ -263,7 +269,16 @@ export function RequestEditor({ id }: { id: string }) {
         <p className="muted small">{r.status === 'sent' ? `${fmtDate(r.sentAt)} に送りました（もう一度送ると、最後に送った文を残します）` : '下書き（まだ送っていません）'}</p>
       </div>
 
-      {r.status === 'sent' && (
+      {r.status === 'sent' && r.purpose === 'namecheck' && r.episodeId && (
+        <Card title="届いた返事">
+          <p className="muted small">AIの返事を受信箱の📋で取り込むと、チェック結果の画面で指摘ごとに採用・見送りを決められます。</p>
+          <button className="btn wide" onClick={() => navigate(`/episodes/${r.episodeId}/namecheck`)}>
+            チェック結果を見る
+          </button>
+        </Card>
+      )}
+
+      {r.status === 'sent' && r.purpose !== 'namecheck' && (
         <Card title="届いた返事と採用状況">
           {!data.out || (data.out.proposals.length === 0 && data.out.pending.length === 0) ? (
             <p className="muted small">まだ届いていません。AIの答えを受信箱の📋で取り込み、「案として登録」すると、ここに並びます。</p>
@@ -330,6 +345,30 @@ export function RequestEditor({ id }: { id: string }) {
             ))}
           </div>
         </div>
+        {data.checkState && data.checkState !== 'done' && (
+          <p className="warn-text small">⚠ この話は、整合性チェック（テキストネーム）がまだです。話の画面のカードから頼めます（このまま下書きを頼むこともできます）。</p>
+        )}
+        {r.purpose === 'namecheck' && (
+          <label className="field">
+            <span className="field-label">わざとの所（直さないでほしい所）</span>
+            <textarea
+              className="input textarea"
+              rows={3}
+              aria-label="わざとの所"
+              placeholder="例：3ページの靴が左右反対はギャグ"
+              value={intentional ?? r.intentional ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setIntentional(v);
+                window.clearTimeout(timer2.current);
+                timer2.current = window.setTimeout(() => save({ intentional: v }), 800);
+              }}
+              onBlur={() => intentional !== null && save({ intentional })}
+            />
+            <span className="muted small">空でもかまいません。1行に1つ書きます。前回「わざと」で見送った指摘は、ここに自動で入ります。</span>
+          </label>
+        )}
+        {r.purpose === 'namecheck' && <span className="field-label">頼む文</span>}
         <textarea
           className="input textarea"
           rows={4}

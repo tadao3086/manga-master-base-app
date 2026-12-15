@@ -16,7 +16,7 @@ import { saveFile } from '../lib/saveFile';
 import { linkStatus, sendToBlocking } from '../db/blockingLink';
 import { LITE } from '../lib/mode';
 
-const KIND_NAME: Record<InboxKind, string> = { ...KIND_LABEL, other: 'メモ・議論（資料）', namedraft: '画像ネームの下書き（1話分）' };
+const KIND_NAME: Record<InboxKind, string> = { ...KIND_LABEL, other: 'メモ・議論（資料）', namedraft: '画像ネームの下書き（1話分）', namecheck: '整合性チェックの結果' };
 type Tab = 'pending' | 'filed' | 'archived' | 'dismissed';
 
 function useTargets() {
@@ -86,9 +86,9 @@ export default function Inbox() {
   const items = list.data ?? [];
   const count = (s: InboxStatus) => items.filter((x) => x.status === s).length;
   const shown = items.filter((x) => x.status === tab);
-  const ready = items.filter((x) => x.status === 'pending' && !x.problems.length && x.episodeId && x.kind && x.kind !== 'other' && x.kind !== 'namedraft').length;
+  const ready = items.filter((x) => x.status === 'pending' && !x.problems.length && x.episodeId && x.kind && x.kind !== 'other' && x.kind !== 'namedraft' && x.kind !== 'namecheck').length;
   const reload = () => (list.reload(), tg.reload());
-  const canFile = (it: InboxItem) => it.status === 'pending' && !it.problems.length && !!it.episodeId && !!it.kind && it.kind !== 'other' && it.kind !== 'namedraft';
+  const canFile = (it: InboxItem) => it.status === 'pending' && !it.problems.length && !!it.episodeId && !!it.kind && it.kind !== 'other' && it.kind !== 'namedraft' && it.kind !== 'namecheck';
   // 案として登録して、その案の画面をそのまま開く（採用ボタンがすぐ押せる）
   const fileAndOpen = async (it: InboxItem) => {
     try {
@@ -248,14 +248,16 @@ export default function Inbox() {
 
       {shown.map((it) => {
         const isDraft = it.kind === 'namedraft';
-        const isReady = !it.problems.length && !!it.episodeId && !!it.kind && it.kind !== 'other' && !isDraft;
+        const isCheck = it.kind === 'namecheck';
+        const checkOk = isCheck && !it.problems.length && !!it.episodeId;
+        const isReady = !it.problems.length && !!it.episodeId && !!it.kind && it.kind !== 'other' && !isDraft && !isCheck;
         const draftOk = isDraft && !it.problems.length && !!it.episodeId;
         return (
           <section key={it.id} className="card inbox-item" aria-label={`受信：${it.title}`}>
             <div className="prop-head">
               <span className="ai-tag">{it.sourceAi}</span>
               <span className={`chip ${it.status === 'pending' ? (isReady ? 'chip-adopted' : 'chip-considering') : 'chip-none'}`}>
-                {it.status === 'pending' ? (isReady ? '登録できます' : draftOk ? '送れます' : it.kind === 'other' && !it.problems.length ? 'メモ・議論' : '確認が必要') : INBOX_STATUS_LABEL[it.status]}
+                {it.status === 'pending' ? (isReady ? '登録できます' : draftOk ? '送れます' : checkOk ? '結果を見られます' : it.kind === 'other' && !it.problems.length ? 'メモ・議論' : '確認が必要') : INBOX_STATUS_LABEL[it.status]}
               </span>
               <span className="muted small prop-date">{fmtDate(it.createdAt)}</span>
             </div>
@@ -276,7 +278,7 @@ export default function Inbox() {
                 </p>
               ))
             )}
-            {(it.decisions.length > 0 || it.openQuestions.length > 0 || it.nextActions.length > 0 || (it.rejectedList?.length ?? 0) > 0) && (
+            {!isCheck && (it.decisions.length > 0 || it.openQuestions.length > 0 || it.nextActions.length > 0 || (it.rejectedList?.length ?? 0) > 0) && (
               <div className="dec-line">
                 <span className="muted small">
                   決定 {it.decisions.length}・未決 {it.openQuestions.length}・不採用 {it.rejectedList?.length ?? 0}・次の作業 {it.nextActions.length}
@@ -343,7 +345,12 @@ export default function Inbox() {
                   ファイルで保存
                 </button>
               )}
-              {it.status === 'pending' && it.kind !== 'other' && !isDraft && (
+              {isCheck && (
+                <button className={checkOk && it.status === 'pending' ? 'btn small adopt' : 'btn small'} disabled={!checkOk} onClick={() => navigate(`/episodes/${it.episodeId}/namecheck/${it.id}`)}>
+                  結果を見る
+                </button>
+              )}
+              {it.status === 'pending' && it.kind !== 'other' && !isDraft && !isCheck && (
                 <button
                   className={isReady ? 'btn small adopt' : 'btn small'}
                   disabled={!isReady}

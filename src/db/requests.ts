@@ -4,6 +4,7 @@ import { buildHandoff, type HandoffData } from '../lib/handoff';
 import { composeHandoff } from '../lib/bundle';
 import { buildBundle } from './bundle';
 import { CHECK_INSTRUCTION } from './check';
+import { nameCheckPrefill } from './nameCheck';
 import { KIND_LABEL, type Episode, type InboxItem, type Manuscript, type ProductionRequest, type Proposal, type ProposalKind, type RequestPurpose, type TrashItem, type Work } from './types';
 
 const DEFAULT_INSTRUCTION: Record<RequestPurpose, (ep: number | null, page: number | null) => string> = {
@@ -12,6 +13,7 @@ const DEFAULT_INSTRUCTION: Record<RequestPurpose, (ep: number | null, page: numb
   imagename: (ep, page) => `第${ep}話 ${page}ページの画像ネームを作るための、画像生成のプロンプトを書いてください。`,
   free: () => '',
   check: () => CHECK_INSTRUCTION,
+  namecheck: (ep) => `第${ep}話の全ページの正式版テキストネームを、漫画として整合性チェックしてください。直す所だけを、下の形で指摘してください。`,
   namedraft: (ep) => `第${ep}話の全ページの正式版テキストネームから、MANGA BLOCKINGで読み込める画像ネームの下書き（設計メモ）を作ってください。`,
 };
 
@@ -44,6 +46,8 @@ async function checkTarget(i: { workId: string; episodeId?: string | null; page?
   const loose = i.purpose === 'free' || i.purpose === 'check'; // 作品全体でも頼める
   if (!loose && !ep) throw new Error('どの話の依頼か選んでください。');
   const needPage = i.purpose === 'textname' || i.purpose === 'imagename';
+  if (i.purpose === 'namecheck' && ep && !Object.keys(ep.official ?? {}).some((k) => k.startsWith('textname|')))
+    throw new Error('この話には、正式版のテキストネームがまだありません。テキストネームを採用してから頼んでください。');
   if (needPage && !i.page) throw new Error('どのページの依頼か選んでください。');
   if (i.page && ep && (i.page < 1 || i.page > ep.pageCount)) throw new Error(`ページは1〜${ep.pageCount}で選んでください。`);
   return { ep, page: needPage || (i.purpose === 'free' && ep) ? (i.page ?? null) : null };
@@ -70,11 +74,17 @@ export async function createRequest(i: NewRequest): Promise<ProductionRequest> {
     createdAt: t,
     updatedAt: t,
   };
+  if (i.purpose === 'namecheck' && ep) {
+    // 前回の「わざと」と、前回の指摘・判断を引き継ぐ（再チェック）
+    const pre = await nameCheckPrefill(ep.id);
+    r.intentional = pre.intentional;
+    if (pre.recheck.length) r.recheck = pre.recheck;
+  }
   await (await db()).add('requests', r);
   return r;
 }
 
-export async function updateRequest(id: string, patch: Partial<Pick<ProductionRequest, 'ai' | 'instruction' | 'sections' | 'ruleChoice' | 'editedText'>>): Promise<ProductionRequest> {
+export async function updateRequest(id: string, patch: Partial<Pick<ProductionRequest, 'ai' | 'instruction' | 'sections' | 'ruleChoice' | 'editedText' | 'intentional'>>): Promise<ProductionRequest> {
   const d = await db();
   const cur = (await d.get('requests', id)) as ProductionRequest | undefined;
   if (!cur) throw new Error('依頼が見つかりません。');
@@ -120,7 +130,7 @@ export function refVersionsOf(data: HandoffData): ProductionRequest['refVersions
 }
 
 export function requestTitle(r: ProductionRequest, work?: Work, ep?: Episode | null): string {
-  const kind = r.purpose === 'free' ? 'そのほか' : r.purpose === 'check' ? '整合性の確認' : r.purpose === 'namedraft' ? '画像ネームの下書き' : KIND_LABEL[r.purpose];
+  const kind = r.purpose === 'free' ? 'そのほか' : r.purpose === 'check' ? '整合性の確認' : r.purpose === 'namedraft' ? '画像ネームの下書き' : r.purpose === 'namecheck' ? '整合性チェック（テキストネーム）' : KIND_LABEL[r.purpose];
   return [work?.title ?? '作品？', ep ? `第${ep.number}話` : '', r.page ? `${r.page}p` : '', kind].filter(Boolean).join(' / ');
 }
 
