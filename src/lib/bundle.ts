@@ -4,6 +4,7 @@ import { FORESHADOW_STATUS_LABEL, type ForeshadowStatus, type ProposalKind, type
 import type { HandoffData } from './handoff';
 import { makeTemplate, stripReplyHeaders } from './intake';
 import { draftGuide } from './nameDraft';
+import { checkGuide, type RecheckLine } from './nameCheck';
 import { normalize } from './search';
 
 export const BUNDLE_VERSION = 1;
@@ -81,6 +82,8 @@ export interface HandoffRequest {
   page: number | null;
   instruction: string;
   ruleChoice: Record<string, string>;
+  intentional?: string; // 整合性チェック：わざとの所
+  recheck?: RecheckLine[]; // 整合性チェック：前回の指摘と判断
 }
 
 /** 写しと依頼から、引き継ぎ資料の材料を作る。reply は返し方（アプリ＝見出しを付けて返す／直接連携＝ツールで返す） */
@@ -111,6 +114,10 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
   } else if (r.purpose === 'namedraft') {
     push(`第${ep!.number}話のストーリー`, officialOf(ep, 'story', null));
     for (let p = 1; p <= ep!.pageCount; p++) push(`${p}ページのテキストネーム`, officialOf(ep, 'textname', p));
+  } else if (r.purpose === 'namecheck') {
+    if (prevEp) push(`前の話（第${prevEp.number}話）のストーリー`, officialOf(prevEp, 'story', null));
+    push(`第${ep!.number}話のストーリー`, officialOf(ep, 'story', null));
+    for (let p = 1; p <= ep!.pageCount; p++) push(`${p}ページのテキストネーム`, officialOf(ep, 'textname', p));
   } else if (r.purpose === 'check') {
     for (const e of episodes) push(`第${e.number}話${e.title ? `「${e.title}」` : ''}のストーリー`, officialOf(e, 'story', null));
     if (ep) for (let p = 1; p <= ep.pageCount; p++) push(`第${ep.number}話 ${p}ページのテキストネーム`, officialOf(ep, 'textname', p));
@@ -119,7 +126,7 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
     if (page) push(`${page}ページのテキストネーム`, officialOf(ep, 'textname', page));
   }
   const whole = r.purpose === 'check';
-  const targetKind: ProposalKind | null = r.purpose === 'free' || r.purpose === 'check' || r.purpose === 'namedraft' ? null : r.purpose;
+  const targetKind: ProposalKind | null = r.purpose === 'free' || r.purpose === 'check' || r.purpose === 'namedraft' || r.purpose === 'namecheck' ? null : r.purpose;
   const base = targetKind ? officialOf(ep, targetKind, targetKind === 'story' ? null : page) : undefined;
 
   const seen = new Set<string>();
@@ -130,7 +137,7 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
     cast.push({ name: c.name, role: c.role, note: c.note, variantName: c.variantName, worldName: c.worldName, settings: c.settings });
   }
 
-  const applied = applyRules(b.rules, b.work.id, r.purpose === 'free' || r.purpose === 'check' ? 'all' : r.purpose === 'namedraft' ? 'imagename' : r.purpose);
+  const applied = applyRules(b.rules, b.work.id, r.purpose === 'free' || r.purpose === 'check' ? 'all' : r.purpose === 'namedraft' ? 'imagename' : r.purpose === 'namecheck' ? 'textname' : r.purpose);
   const rules = [...applied.rules];
   for (const c of applied.conflicts) {
     const pick = c.rules.find((x) => x.id === r.ruleChoice[c.key]);
@@ -161,7 +168,7 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
   const pick = (s: DecisionStatus) => decs.filter((x) => x.status === s).map((x) => ({ text: x.text, reason: x.reason }));
 
   const kind = r.purpose === 'free' || r.purpose === 'check' ? 'other' : r.purpose;
-  const missing = r.purpose === 'namedraft' && ep ? Array.from({ length: ep.pageCount }, (_, i) => i + 1).filter((p) => !officialOf(ep, 'textname', p)) : [];
+  const missing = (r.purpose === 'namedraft' || r.purpose === 'namecheck') && ep ? Array.from({ length: ep.pageCount }, (_, i) => i + 1).filter((p) => !officialOf(ep, 'textname', p)) : [];
   const pg = kind === 'textname' || kind === 'imagename' ? page : null;
   const replyTemplate =
     reply === 'template'
@@ -175,6 +182,7 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
           base ? `- baseVersionId: ${base.id}` : '',
           kind === 'other' ? '- 決まったこと・未決・やめた案・次の作業は、本文に「## 決定事項」「## 未決」「## 不採用」「## 次の作業」の箇条書きで入れてください。' : '',
           kind === 'namedraft' ? '- content には設計メモの JSON だけを入れてください（説明の文は入れない）。形が正しくないと、直すところが返ってくるので、直して出し直してください。' : '',
+          kind === 'namecheck' ? '- content には、上の「返事の本文の形」のとおりに指摘を書いてください（直したテキストネームの全文は入れない）。' : '',
         ]
           .filter(Boolean)
           .join('\n');
@@ -201,6 +209,16 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
     memories,
     decisions: { decided: pick('decided'), open: pick('open'), rejected: pick('rejected') },
     replyTemplate,
+    ...(r.purpose === 'namecheck'
+      ? {
+          extra: [
+            checkGuide({ intentional: r.intentional, recheck: r.recheck }),
+            missing.length ? `\n注意：${missing.join('・')}ページは正式版のテキストネームがありません。そのページは見ずに、見られなかったことを「## 確認したいこと」に書いてください。` : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        }
+      : {}),
     ...(r.purpose === 'namedraft'
       ? {
           extra: [

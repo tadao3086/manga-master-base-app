@@ -1093,3 +1093,32 @@ select.input { appearance: auto; background: #fff; }
 .flow-origin { margin: 0 0 10px; font-size: 13px; line-height: 1.6; color: var(--sub); }
 .cast-thumb { width: 44px; height: 44px; flex: none; object-fit: cover; border: 1.5px solid var(--soft); border-radius: 8px; background: #fff; }
 .char-big { display: block; width: 100%; max-height: 50vh; object-fit: contain; margin: 4px 0 8px; border: 1.5px solid var(--soft); border-radius: 8px; background: #fff; }
+
+/* ---------- 整合性チェックの結果 ---------- */
+.check-screen { padding-bottom: 72px; }
+.check-done { margin: 0 0 6px; font-weight: 700; color: var(--ok); }
+.check-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.check-count { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border: 2px solid var(--soft); border-radius: var(--radius); background: var(--card); }
+.check-count-n { font-size: 24px; font-weight: 800; line-height: 1.2; }
+.check-count-l { font-size: 13px; color: var(--sub); }
+.check-count.sev-fix { border-color: var(--danger); }
+.check-count.sev-warn { border-color: #b58900; }
+.chip.sev-fix { background: #fde4e0; border-color: var(--danger); color: #8f2417; }
+.chip.sev-warn { background: #fff3c4; border-color: #b58900; color: #6b5200; }
+.chip.sev-ask { background: #e6eefc; border-color: #5b8def; color: #1d3f86; }
+.finding-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.finding-place { font-weight: 700; flex: 1; min-width: 0; }
+.finding-item { margin: 6px 0 0; font-size: 13px; color: var(--sub); }
+.finding-problem { margin: 4px 0 8px; }
+.finding-text { margin: 6px 0; padding: 8px 10px; border-radius: 8px; border: 1.5px solid var(--soft); }
+.finding-text p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.finding-text.before { background: #f4f2ec; color: var(--sub); }
+.finding-text.after { background: #eef7f1; border-color: var(--ok); font-weight: 700; }
+.finding-label { display: block; font-size: 12px; font-weight: 700; color: var(--sub); }
+.finding-state { margin: 6px 0 0; font-size: 14px; font-weight: 700; color: var(--ok); }
+.finding.decided { opacity: 0.8; }
+.check-questions { margin: 0; padding-left: 1.2em; }
+.check-apply-bar { position: fixed; left: 0; right: 0; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); z-index: 9; padding: 8px 12px; background: rgba(251, 250, 246, 0.96); border-top: 1.5px solid var(--soft); }
+.check-apply-bar .btn { max-width: 736px; margin: 0 auto; display: block; }
+.check-card-line { margin: 0 0 10px; }
+.check-card-line.ok { color: var(--ok); font-weight: 700; }

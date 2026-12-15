@@ -182,12 +182,12 @@ const TOOLS = [
     name: 'get_handoff',
     title: '引き継ぎ資料を読む',
     description:
-      '作品の引き継ぎ資料（正式版・キャラ設定・制作ルール・伏線・時系列・制作記憶・決定事項）を返します。purpose は story（ストーリー）／textname（テキストネーム）／imagename（画像ネームのプロンプト）／namedraft（画像ネームの下書き＝MANGA BLOCKINGで読み込める設計メモ、1話分）／free（相談）／check（整合性の確認）。story・textname・imagename・namedraft では episodeNumber が、textname・imagename では page が必要です。',
+      '作品の引き継ぎ資料（正式版・キャラ設定・制作ルール・伏線・時系列・制作記憶・決定事項）を返します。purpose は story（ストーリー）／textname（テキストネーム）／imagename（画像ネームのプロンプト）／namedraft（画像ネームの下書き＝MANGA BLOCKINGで読み込める設計メモ、1話分）／namecheck（整合性チェック＝1話分のテキストネームを漫画として見て、直す所を指摘する）／free（相談）／check（整合性の確認）。story・textname・imagename・namedraft・namecheck では episodeNumber が、textname・imagename では page が必要です。',
     inputSchema: {
       type: 'object',
       properties: {
         workId: { type: 'string' },
-        purpose: { type: 'string', enum: ['story', 'textname', 'imagename', 'namedraft', 'free', 'check'] },
+        purpose: { type: 'string', enum: ['story', 'textname', 'imagename', 'namedraft', 'namecheck', 'free', 'check'] },
         episodeNumber: { type: 'integer', minimum: 1 },
         page: { type: 'integer', minimum: 1 },
         instruction: { type: 'string', description: '頼まれていること（任意）' },
@@ -201,12 +201,12 @@ const TOOLS = [
     name: 'submit_proposal',
     title: '案を受信箱に出す',
     description:
-      '考えた案を本人の受信箱に出します（候補の登録だけ。正式版は変わりません。採用は本人がアプリで決めます）。kind は story／textname／imagename（画像生成のプロンプト）／namedraft（画像ネームの下書きの設計メモ JSON、1話分。episodeNumber が必要。形が正しくないと直すところが返る）／other（相談・確認の結果。決定事項・未決・不採用・次の作業は「## 未決」などの見出しつき箇条書きで）。',
+      '考えた案を本人の受信箱に出します（候補の登録だけ。正式版は変わりません。採用は本人がアプリで決めます）。kind は story／textname／imagename（画像生成のプロンプト）／namedraft（画像ネームの下書きの設計メモ JSON、1話分。episodeNumber が必要。形が正しくないと直すところが返る）／namecheck（整合性チェックの結果。get_handoff の「返事の本文の形」のとおりの指摘。episodeNumber が必要）／other（相談・確認の結果。決定事項・未決・不採用・次の作業は「## 未決」などの見出しつき箇条書きで）。',
     inputSchema: {
       type: 'object',
       properties: {
         workId: { type: 'string' },
-        kind: { type: 'string', enum: ['story', 'textname', 'imagename', 'namedraft', 'other'] },
+        kind: { type: 'string', enum: ['story', 'textname', 'imagename', 'namedraft', 'namecheck', 'other'] },
         episodeNumber: { type: 'integer', minimum: 1 },
         page: { type: 'integer', minimum: 1 },
         title: { type: 'string', maxLength: 100 },
@@ -244,7 +244,7 @@ async function loadBundle(db: D1Like, c: Caller, workId: unknown): Promise<WorkB
   return JSON.parse(row.json) as WorkBundle;
 }
 
-const KIND_JA: Record<string, string> = { story: 'ストーリー', textname: 'テキストネーム', imagename: '画像ネーム', namedraft: '画像ネームの下書き' };
+const KIND_JA: Record<string, string> = { story: 'ストーリー', textname: 'テキストネーム', imagename: '画像ネーム', namedraft: '画像ネームの下書き', namecheck: '整合性チェック（テキストネーム）' };
 
 async function callTool(db: D1Like, c: Caller, name: string, args: Record<string, unknown>): Promise<string> {
   if (name === 'list_works') {
@@ -267,10 +267,10 @@ async function callTool(db: D1Like, c: Caller, name: string, args: Record<string
   if (name === 'get_handoff') {
     const b = await loadBundle(db, c, args.workId);
     const purpose = String(args.purpose ?? '');
-    if (!['story', 'textname', 'imagename', 'namedraft', 'free', 'check'].includes(purpose)) throw new ToolError('purpose が正しくありません。');
+    if (!['story', 'textname', 'imagename', 'namedraft', 'namecheck', 'free', 'check'].includes(purpose)) throw new ToolError('purpose が正しくありません。');
     const ep = typeof args.episodeNumber === 'number' ? b.episodes.find((e) => e.number === args.episodeNumber) : undefined;
     if (args.episodeNumber !== undefined && !ep) throw new ToolError(`第${String(args.episodeNumber)}話はありません。`);
-    if (['story', 'textname', 'imagename', 'namedraft'].includes(purpose) && !ep) throw new ToolError('episodeNumber（第何話か）を指定してください。');
+    if (['story', 'textname', 'imagename', 'namedraft', 'namecheck'].includes(purpose) && !ep) throw new ToolError('episodeNumber（第何話か）を指定してください。');
     const needPage = purpose === 'textname' || purpose === 'imagename';
     const page = typeof args.page === 'number' ? args.page : null;
     if (needPage && !page) throw new ToolError('page（何ページか）を指定してください。');
@@ -286,7 +286,7 @@ async function callTool(db: D1Like, c: Caller, name: string, args: Record<string
   if (name === 'submit_proposal') {
     const b = await loadBundle(db, c, args.workId);
     const kind = String(args.kind ?? '');
-    if (!['story', 'textname', 'imagename', 'namedraft', 'other'].includes(kind)) throw new ToolError('kind が正しくありません。');
+    if (!['story', 'textname', 'imagename', 'namedraft', 'namecheck', 'other'].includes(kind)) throw new ToolError('kind が正しくありません。');
     const content = typeof args.content === 'string' ? args.content : '';
     if (!content.trim()) throw new ToolError('content（本文）が空です。');
     if (content.length > MAX_CONTENT_CHARS) throw new ToolError(`本文が長すぎます（${MAX_CONTENT_CHARS}文字まで）。`);

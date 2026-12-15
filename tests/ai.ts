@@ -189,6 +189,18 @@ await t('MCP：画像ネームの下書き（1話分の設計メモ）を頼む�
   assert.deepEqual({ ...row }, { kind: 'namedraft', episode_id: 'work_a_ep1', page: null });
 });
 
+await t('整合性チェック（namecheck）：1話分の依頼文を読み、結果を受信箱に出せる', async () => {
+  const h = await call(tokenA, 'get_handoff', { workId: 'work_a', purpose: 'namecheck', episodeNumber: 1 });
+  assert.ok(!h.isError, h.text);
+  assert.ok(h.text.includes('整合性チェックのやり方') && h.text.includes('kind: namecheck'));
+  assert.ok((await call(tokenA, 'get_handoff', { workId: 'work_a', purpose: 'namecheck' })).isError, '話の指定がいる');
+  assert.ok((await call(tokenA, 'submit_proposal', { workId: 'work_a', kind: 'namecheck', content: '## 指摘1' })).isError, '話の指定がいる');
+  const ok = await call(tokenA, 'submit_proposal', { workId: 'work_a', kind: 'namecheck', episodeNumber: 1, content: '## 指摘1\n- 場所: 1ページ\n- 項目: 演出とコマの見せ方／視線\n- 重さ: 注意\n- 問題: x\n- 修正前: a\n- 修正案: b' });
+  assert.ok(!ok.isError && ok.text.includes('整合性チェック'), ok.text);
+  const row = db.raw.prepare("SELECT kind, episode_id, page FROM ai_inbox WHERE kind = 'namecheck'").get() as any;
+  assert.deepEqual({ ...row }, { kind: 'namecheck', episode_id: 'work_a_ep1', page: null });
+});
+
 await t('合言葉：Bearer でも使える。違う合言葉・取り消した合言葉は使えない。見せるのをやめた作品は読めない', async () => {
   assert.ok(!(await call(tokenA, 'list_works', {})).isError);
   assert.equal((await mcp(tokenA, 'tools/list', undefined, 'header')).status, 200);

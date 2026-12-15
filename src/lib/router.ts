@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 // 画面の切り替えはブラウザの履歴を使う（iPhoneのスワイプ・ブラウザの戻るが効くように）
 export interface Route {
-  name: 'home' | 'works' | 'work' | 'episode' | 'slot' | 'characters' | 'foreshadows' | 'flow' | 'timeline' | 'decisions' | 'rules' | 'memory' | 'check' | 'inbox' | 'library' | 'requests' | 'request' | 'ai' | 'blocking' | 'devices' | 'settings' | 'notfound';
+  name: 'home' | 'works' | 'work' | 'episode' | 'slot' | 'characters' | 'foreshadows' | 'flow' | 'timeline' | 'decisions' | 'rules' | 'memory' | 'check' | 'namecheck' | 'inbox' | 'library' | 'requests' | 'request' | 'ai' | 'blocking' | 'devices' | 'settings' | 'notfound';
   params: Record<string, string>;
 }
 
@@ -19,6 +19,8 @@ export function parse(path: string): Route {
   if (e) return { name: 'episode', params: { id: e[1] } };
   const st = p.match(/^\/episodes\/([\w-]+)\/story$/);
   if (st) return { name: 'slot', params: { id: st[1], kind: 'story', page: '' } };
+  const nc = p.match(/^\/episodes\/([\w-]+)\/namecheck(?:\/([\w-]+))?$/);
+  if (nc) return { name: 'namecheck', params: { id: nc[1], item: nc[2] ?? '' } };
   const pg = p.match(/^\/episodes\/([\w-]+)\/p\/(\d+)\/(textname|imagename|finalart)$/);
   if (pg) return { name: 'slot', params: { id: pg[1], kind: pg[3], page: pg[2] } };
   if (p === '/inbox') return { name: 'inbox', params: {} };
@@ -43,6 +45,7 @@ export function parentOf(r: Route): string | null {
     case 'episode':
       return '/works';
     case 'slot':
+    case 'namecheck':
       return `/episodes/${r.params.id}`;
     case 'characters':
     case 'ai':
