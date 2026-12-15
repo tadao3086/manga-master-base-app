@@ -6,6 +6,16 @@ import { makeTemplate, stripReplyHeaders } from './intake';
 import { draftGuide } from './nameDraft';
 import { checkGuide, type RecheckLine } from './nameCheck';
 import { outfitGuide } from './cbFields';
+
+/** 視線の書き方（0.58.0）。テキストネーム・整合性チェック・画像ネームの下書きの依頼に入る */
+export function gazeGuide(): string {
+  return [
+    '## 視線の書き方（テキストネーム）',
+    '- だれかがだれかを見るコマには、「視線：ミオ→パパ／ハナ→パパ」の行を書く。読者を見るときは「視線：パパ→読者」。',
+    '- 話しかけている人は相手を、聞いている人は話す人を見るのが基本。会話しているのに正面を向いたままにしない。',
+    '- わざと目をそらす・よそ見をするときは、ト書きにそう書く（視線の行には人か読者だけを書く）。',
+  ].join('\n');
+}
 import { normalize } from './search';
 
 export const BUNDLE_VERSION = 1;
@@ -215,19 +225,21 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
           extra: [
             checkGuide({ intentional: r.intentional, recheck: r.recheck }),
             outfitGuide(),
+            gazeGuide(),
             missing.length ? `\n注意：${missing.join('・')}ページは正式版のテキストネームがありません。そのページは見ずに、見られなかったことを「## 確認したいこと」に書いてください。` : '',
           ]
             .filter(Boolean)
             .join('\n'),
         }
       : {}),
-    ...(r.purpose === 'textname' ? { extra: outfitGuide() } : {}),
+    ...(r.purpose === 'textname' ? { extra: [outfitGuide(), gazeGuide()].join('\n') } : {}),
     ...(r.purpose === 'namedraft'
       ? {
           extra: [
             draftGuide(),
             '- 各ページの正式版テキストネームに書かれたコマ割り・人物・セリフ（話者）に合わせ、全ページ分を1つの設計メモにまとめる。page はテキストネームのページ番号。',
             '- characters の id は A・B…（登場キャラごとに1つ）。name は登場キャラの名前、look はいつもの目印（登場キャラの「作画時に必ず維持する特徴」）。服は look に入れない。',
+            '- 人物の lookAt は、テキストネームの「視線：」の行から、見る相手のキャラID（読者なら "reader"）を書く。行がないコマでも、会話している人は相手を、聞いている人は話す人を見るようにする。',
             '- 人物の outfit は、テキストネームの「服装：」の行から、そのコマでの服を見た目つきで書く（例："パジャマ（水色のしましま上下）"）。服装の行がないコマは前のコマの服装が続くので、同じ服を書く。基本衣装のときは outfit を省く。',
             missing.length ? `- 注意：${missing.join('・')}ページは正式版のテキストネームがありません。そのページは作らず、作れなかったことを本人に伝えてください。` : '',
           ]

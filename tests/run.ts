@@ -20,7 +20,7 @@ import { createRequest, currentText, gatherHandoff, getRequest, listRequests, ma
 import { buildHandoff, findSecrets } from '../src/lib/handoff';
 import { checkWork } from '../src/db/check';
 import { buildBundle } from '../src/db/bundle';
-import { composeHandoff } from '../src/lib/bundle';
+import { composeHandoff, gazeGuide } from '../src/lib/bundle';
 import { serverItemToText } from '../src/lib/aiInbox';
 import { addRule, listRules, rulesFor, trashRule, updateRule } from '../src/db/rules';
 import { addMemory, listMemories, memoryFromInbox, setMemoryApproved, trashMemory, updateMemory } from '../src/db/memories';
@@ -1591,6 +1591,26 @@ await t('服装（0.57.0）：いつもの目印と着替えを分け、コマ�
   assert.ok(r.notes[0].includes('・服装：A（パパ）＝パジャマ（水色のしましま上下）'), r.notes[0]);
   assert.ok(draftGuide().includes('"outfit"'));
   assert.throws(() => draftToNameToolFile({ ...raw, pages: [{ page: 1, rows: [{ panels: [{ figures: [{ who: 'A', x: 0.5, y: 0.5, pose: 'stand', outfit: 3 }] }] }] }] }, 'x'), DraftError);
+});
+
+await t('視線（0.58.0）：lookAt の相手の方へ顔と体が向き、補助情報シートに「視線」の行が出る', async () => {
+  assert.ok(gazeGuide().includes('視線：ミオ→パパ'));
+  // パペットマン（A）は右、女の子Ver.（B）は左。A は B を、B は読者を見る
+  const raw = { format: 'mmb-name-draft', version: 1, characters: [{ id: 'A', name: 'パペットマン' }, { id: 'B', name: 'パペットマン（女の子Ver.）' }], pages: [{ page: 1, rows: [{ panels: [{ figures: [{ who: 'A', x: 0.8, y: 0.6, pose: 'stand', lookAt: 'B' }, { who: 'B', x: 0.2, y: 0.6, pose: 'stand', lookAt: 'reader' }] }] }] }] };
+  const r = draftToNameToolFile(raw, '視線テスト');
+  const back = migrateNameTool(JSON.parse(r.file));
+  const byName = (n: string) => Object.values(back.figures).find((f) => back.characters.find((c) => c.id === f.characterId)?.name === n)!;
+  const a = byName('パペットマン');
+  const b = byName('パペットマン（女の子Ver.）');
+  assert.equal(a.view, 'front3q'); // 正面のままにしない
+  assert.equal(a.flipX, true); // 左にいる B の方を向く
+  assert.equal(a.lookAt, b.characterId);
+  assert.equal(b.view, 'front'); // 読者を見る人は正面のまま
+  assert.ok(r.notes[0].includes('・視線：A（パペットマン）→B（パペットマン（女の子Ver.））／B（パペットマン（女の子Ver.））→読者'), r.notes[0]);
+  // 知らない相手・自分自身は知らせる
+  const bad = (lookAt: string) => ({ ...raw, pages: [{ page: 1, rows: [{ panels: [{ figures: [{ who: 'A', x: 0.5, y: 0.5, pose: 'stand', lookAt }] }] }] }] });
+  assert.throws(() => draftToNameToolFile(bad('Z'), 'x'), DraftError);
+  assert.throws(() => draftToNameToolFile(bad('A'), 'x'), DraftError);
 });
 
 await t('画像ネームの設計メモ：知らないポーズ・話者などは、日本語でまとめて知らせる', async () => {

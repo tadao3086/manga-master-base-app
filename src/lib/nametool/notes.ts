@@ -28,7 +28,8 @@ export const COMMON_INSTRUCTIONS = [
   'キャラクター参照画像は、ファイル名の頭（ref-A など）または絵に書いた記号で、補助情報シートの【参照画像】のキャラに対応します。',
   '補助情報シートの「キャラID」「話者ID」はセリフではありません。吹き出しの中や画面に、名前やIDを書き込まないでください。',
   '対象コマは「右上コマ」「中段左コマ」「最下段の横長大ゴマ」などの位置で特定してください。',
-  '補助情報シートの「顔の向き」は、画像ネームの十字線と同じ意味です（左右は画面から見た向き）。目線や表情はテキストネームに従ってください。',
+  '補助情報シートの「顔の向き」は、画像ネームの十字線と同じ意味です（左右は画面から見た向き）。表情はテキストネームに従ってください。',
+  '【視線】補助情報シートのコマに「視線」の行があれば、その人物の顔と目を、見る相手の方へ向けてください（「→読者」は読者の方を見る）。行がなければテキストネームに従ってください。会話のコマで、話している相手から目をそらして正面を向かせないでください。',
   '画像ネームの人物の頭にある十字線は顔の向きを示す目印です。画像ネームに記載のない編集ガイド、人物ID、補助記号とあわせて、漫画に描き込まないでください。',
 ].join('\n');
 
@@ -174,6 +175,16 @@ export function pageNotes(doc: ProjectDoc, pageId: string, files?: NotesFileName
       if (o && !worn.has(fig.characterId ?? f.id)) worn.set(fig.characterId ?? f.id, `${charName(fig.characterId)}＝${o}`);
     }
     if (worn.size) L.push(`・服装：${[...worn.values()].join('／')}`);
+
+    // 視線（MANGA BLOCKING 1.32.0）：だれを見ているかが決まっている人物だけ
+    const looks: string[] = [];
+    for (const f of figs) {
+      const fig = doc.figures[f.id];
+      const to = fig.lookAt?.trim();
+      if (!to || !fig.characterId || to === fig.characterId) continue;
+      looks.push(`${charName(fig.characterId)}→${to === 'reader' ? '読者' : charName(to)}`);
+    }
+    if (looks.length) L.push(`・視線：${[...new Set(looks)].join('／')}（顔と目をこの相手に向ける）`);
 
     // パーツ（アップ用）
     const parts = disambiguate(items.filter((i) => i.kind === 'part').map((i) => ({ ...i, word: placeWord(i.box, area, true) })));
