@@ -668,7 +668,7 @@ for (const [label, width, height] of [
 
   // 整合性チェック
   await page.goto(`${BASE}/works/${wid.w}`);
-  await page.getByRole('button', { name: /整合性チェック 要確認/ }).click();
+  await page.getByRole('button', { name: /チェックの画面を開く/ }).click();
   await page.getByText('アプリが調べたこと').waitFor();
   await noOverflow(page, '整合性チェック');
   await page.screenshot({ path: `${OUT}/${tag}-29-check.png`, fullPage: true });

@@ -445,7 +445,7 @@ export function CheckLinkCard({ workId }: { workId: string }) {
     <Card title="整合性チェック">
       <div className="story-links">
         <button className="slot-row" onClick={() => navigate(`/works/${workId}/check`)}>
-          <span className="slot-name">整合性チェック</span>
+          <span className="slot-name">チェックの画面を開く</span>
           <span className={data ? 'chip chip-considering' : 'chip chip-none'}>{data ? `要確認 ${data}` : '要確認なし'}</span>
           <span className="chev" aria-hidden>
             ›
