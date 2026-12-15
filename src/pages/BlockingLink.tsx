@@ -44,7 +44,7 @@ export default function BlockingLinkPage() {
       <Card>
         <ol className="link-flow">
           <li>
-            <b>受信箱</b>の画像ネームの下書きで「MANGA BLOCKINGへ送る」
+            <b>振り分け窓口</b>の画像ネームの下書きで「MANGA BLOCKINGへ送る」
           </li>
           <li>
             <b>MANGA BLOCKING</b>を開くと「届いた下書き」が出る。押せばそのまま開ける
@@ -174,7 +174,7 @@ export default function BlockingLinkPage() {
 
           <Card title={`MANGA BLOCKINGがまだ受け取っていないもの（${s.waiting.length}）`}>
             {s.waiting.length === 0 ? (
-              <p className="muted small">ありません。受信箱の画像ネームの下書きから送れます。</p>
+              <p className="muted small">ありません。振り分け窓口の画像ネームの下書きから送れます。</p>
             ) : (
               <ul className="list">
                 {s.waiting.map((it) => (
@@ -261,7 +261,7 @@ export default function BlockingLinkPage() {
       {removing && (
         <Confirm
           title="送るのをやめますか？"
-          message={<>「{removing.title}」を受け渡し箱から消します。受信箱の「資料」にある元の下書きは消えません。</>}
+          message={<>「{removing.title}」を受け渡し箱から消します。振り分け窓口の「資料」にある元の下書きは消えません。</>}
           okLabel="やめる"
           onClose={() => setRemoving(null)}
           onOk={async () => {

@@ -174,7 +174,7 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
     reply === 'template'
       ? makeTemplate({ workId: b.work.id, workTitle: b.work.title, episodeId: ep?.id, episodeNumber: ep?.number, page: pg, kind, requestId: r.id, baseVersionId: base?.id ?? null })
       : [
-          '答えは、文章で返すのではなく、ツール submit_proposal で送ってください（本人のアプリの受信箱に届き、採用は本人が決めます）。',
+          '答えは、文章で返すのではなく、ツール submit_proposal で送ってください（本人のアプリの振り分け窓口に届き、採用は本人が決めます）。',
           `- workId: ${b.work.id}`,
           ep ? `- episodeNumber: ${ep.number}` : '- episodeNumber: （ストーリー・ネームのときは話の番号）',
           pg ? `- page: ${pg}` : '',

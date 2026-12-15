@@ -1,4 +1,4 @@
-// 整合性チェック（テキストネーム）：受信箱に届いた結果の、指摘ごとの判断・テキストネームへの反映・再チェックの材料
+// 整合性チェック（テキストネーム）：振り分け窓口に届いた結果の、指摘ごとの判断・テキストネームへの反映・再チェックの材料
 // 反映すると、ページごとに新しい版（理由＝整合性チェックを反映）が1つ増えて正式版になる。前の版は残る（戻せる）。
 import { db, now } from './db';
 import { addVersionInTx, slot } from './official';
@@ -38,7 +38,7 @@ function isFinished(res: CheckResult, review: Record<string, CheckReview>): bool
   });
 }
 
-/** 終わったかを見直し、終わっていれば「チェック済み」にして受信箱からも片付ける（資料として残す） */
+/** 終わったかを見直し、終わっていれば「チェック済み」にして振り分け窓口からも片付ける（資料として残す） */
 function settle(item: InboxItem, res: CheckResult, ep: Episode | undefined, t: string): InboxItem {
   const review = item.checkReview ?? {};
   if (isFinished(res, review)) {
@@ -177,7 +177,7 @@ export async function applyCheckFixes(itemId: string): Promise<ApplyResult> {
   };
   const cur = (await tx.objectStore('sources').get(itemId)) as InboxItem | undefined;
   if (!cur || !isCheck(cur)) return fail('チェック結果が見つかりません。');
-  if (!cur.episodeId) return fail('どの話のチェックか分かりません。受信箱の「振り分け先」で話を決めてください。');
+  if (!cur.episodeId) return fail('どの話のチェックか分かりません。振り分け窓口の「振り分け先」で話を決めてください。');
   let ep = (await tx.objectStore('episodes').get(cur.episodeId)) as Episode | undefined;
   if (!ep) return fail('話が見つかりません（削除された可能性があります）。');
   const res = parseFindings(cur.body);

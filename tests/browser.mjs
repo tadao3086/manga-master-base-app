@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
+const SHOW_DECISIONS_AND_MEMORY = false; // src/lib/features.ts と合わせる
 
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const OUT = 'tests/screens';
@@ -62,7 +63,7 @@ for (const [label, width, height] of [
   const tag = label.replace(/\s/g, '');
 
   await page.goto(BASE + '/');
-  await page.getByText('次の制作').waitFor();
+  await page.getByText('作品の進捗').waitFor();
   await noOverflow(page, 'ホーム（空）');
   await page.screenshot({ path: `${OUT}/${tag}-1-home-empty.png`, fullPage: true });
 
@@ -314,7 +315,7 @@ for (const [label, width, height] of [
   // ホームに反映
   await page.goto(BASE + '/');
   await page.getByText('第2話の脚本をClaudeに依頼する').waitFor();
-  ok(true, 'ホームの「次の制作」に表示');
+  ok(true, 'ホームの「次の作業」に表示');
   await noOverflow(page, 'ホーム（作品あり）');
   await page.screenshot({ path: `${OUT}/${tag}-3-home.png`, fullPage: true });
 
@@ -448,7 +449,7 @@ for (const [label, width, height] of [
   await page.getByText('CHARACTER BASE のバックアップです').waitFor();
   ok(true, '別アプリのZIPは復元しない');
 
-  // 受信箱：テンプレート付きの答えと、振り分け先が分からない答えを貼り付ける
+  // 振り分け窓口：テンプレート付きの答えと、振り分け先が分からない答えを貼り付ける
   const wid = await page.evaluate(async () => {
     const req = indexedDB.open('manga-master-base');
     const d = await new Promise((r) => (req.onsuccess = () => r(req.result)));
@@ -458,13 +459,13 @@ for (const [label, width, height] of [
     const w = ws.find((x) => x.title === 'ココロノート小学校（テスト）'); const e = es.find((x) => x.workId === w.id);
     return { w: w.id, e: e.id };
   });
-  await page.getByRole('button', { name: '受信箱', exact: true }).click();
+  await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
   await page.getByRole('button', { name: '貼り付けて取り込む' }).click();
   await page.getByLabel('AIの出力').fill(`---\nworkId: ${wid.w}\nepisodeId: ${wid.e}\npage: 2\nkind: textname\nsourceAI: Gemini\n---\n2ページ目：校庭のシーン\n---\n作品: 存在しない作品\nkind: story\n---\n迷子のストーリー`);
   await page.locator('.modal').getByRole('button', { name: '取り込む', exact: true }).click();
   await page.getByText('2件を受け取りました').waitFor();
-  ok((await page.locator('.inbox-item .chip', { hasText: '登録できます' }).count()) === 1 && (await page.locator('.inbox-item .chip', { hasText: '確認が必要' }).count()) === 1, '受信箱：自動で決まったものと確認待ちを分ける');
-  await noOverflow(page, '受信箱');
+  ok((await page.locator('.inbox-item .chip', { hasText: '登録できます' }).count()) === 1 && (await page.locator('.inbox-item .chip', { hasText: '確認が必要' }).count()) === 1, '振り分け窓口：自動で決まったものと確認待ちを分ける');
+  await noOverflow(page, '振り分け窓口');
   await page.screenshot({ path: `${OUT}/${tag}-17-inbox.png`, fullPage: true });
   await page.getByRole('button', { name: /まとめて登録/ }).click();
   await page.getByText('1件を検討中の案として登録しました').waitFor();
@@ -476,29 +477,29 @@ for (const [label, width, height] of [
   // 題名を押すと全文が開き、そこから登録できる
   await page.locator('.inbox-item').filter({ hasText: '迷子のストーリー' }).locator('.inbox-title-btn').click();
   await page.locator('.modal pre.raw', { hasText: '迷子のストーリー' }).waitFor();
-  ok((await page.locator('.modal').getByRole('button', { name: '案として登録して、採用の画面を開く' }).count()) === 1, '受信箱：全文の画面から、そのまま登録して採用の画面へ');
+  ok((await page.locator('.modal').getByRole('button', { name: '案として登録して、採用の画面を開く' }).count()) === 1, '振り分け窓口：全文の画面から、そのまま登録して採用の画面へ');
   await page.locator('.modal').getByRole('button', { name: '案として登録して、採用の画面を開く' }).click();
   await page.getByText('検討中の案として登録しました').waitFor();
-  ok(/\/episodes\/[\w-]+\/story$/.test(page.url()), '受信箱：登録すると、その案の画面（採用ボタンのある画面）が開く');
-  await page.getByRole('button', { name: '受信箱', exact: true }).click();
+  ok(/\/episodes\/[\w-]+\/story$/.test(page.url()), '振り分け窓口：登録すると、その案の画面（採用ボタンのある画面）が開く');
+  await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
   await page.getByRole('tab', { name: /登録済み/ }).click();
   await page.locator('.inbox-item', { hasText: '校庭のシーン' }).getByRole('button', { name: '案を見る' }).click();
   await page.locator('section.prop', { hasText: 'Gemini' }).getByText('検討中').waitFor();
-  ok(true, '受信箱から登録した案は「検討中」で、正式版は変わらない');
+  ok(true, '振り分け窓口から登録した案は「検討中」で、正式版は変わらない');
   await page.getByRole('button', { name: /をAIに頼む（引き継ぎ資料つき）/ }).waitFor();
 
-  // 画像ネームの下書き（設計メモ）：受信箱で中身を見て、MANGA BLOCKING用のファイルを保存
+  // 画像ネームの下書き（設計メモ）：振り分け窓口で中身を見て、MANGA BLOCKING用のファイルを保存
   const draftJson = readFileSync(new URL('./fixtures/name-draft-test-ep1.json', import.meta.url), 'utf8');
-  await page.getByRole('button', { name: '受信箱', exact: true }).click();
+  await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
   await page.getByRole('button', { name: '貼り付けて取り込む' }).click();
   await page.getByLabel('AIの出力').fill(`---\nworkId: ${wid.w}\nepisodeId: ${wid.e}\nkind: namedraft\nsourceAI: Claude\ntitle: 第1話の画像ネーム下書き\n---\n${draftJson}`);
   await page.locator('.modal').getByRole('button', { name: '取り込む', exact: true }).click();
   const draftItem = page.locator('.inbox-item', { hasText: '第1話の画像ネーム下書き' });
   await draftItem.waitFor();
-  ok((await draftItem.locator('.chip', { hasText: '送れます' }).count()) === 1, '下書き：受信箱で「送れます」');
+  ok((await draftItem.locator('.chip', { hasText: '送れます' }).count()) === 1, '下書き：振り分け窓口で「送れます」');
   ok((await draftItem.getByText('2ページ（1・2p）・コマ6・キャラ A＝ハル、B＝クラスメイト').count()) === 1, '下書き：ページ数・コマ数・キャラをひと目で');
   ok((await draftItem.getByRole('button', { name: '案として登録' }).count()) === 0, '下書き：案にはしない');
-  await noOverflow(page, '受信箱（下書き）');
+  await noOverflow(page, '振り分け窓口（下書き）');
   await page.screenshot({ path: `${OUT}/${tag}-17b-namedraft.png`, fullPage: true });
   const [draftDl] = await Promise.all([page.waitForEvent('download'), draftItem.getByRole('button', { name: 'ファイルで保存' }).click()]);
   const saved = JSON.parse(readFileSync(await draftDl.path(), 'utf8'));
@@ -510,18 +511,18 @@ for (const [label, width, height] of [
 
   // コピーした内容を1回で取り込む（ホームのボタン）・ショートカット（/inbox#add=本文）
   await page.evaluate(() => navigator.clipboard.writeText('クリップボードから来た案（テスト）'));
-  await page.getByRole('button', { name: '受信箱', exact: true }).click();
-  await page.getByRole('button', { name: /コピーした内容を取り込む/ }).click();
+  await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
+  await page.getByRole('button', { name: /生成したテキストを取り込む/ }).click();
   await page.getByText('コピーした内容から 1件を受け取りました').waitFor();
   await page.locator('.inbox-item', { hasText: 'クリップボードから来た案' }).waitFor();
-  ok(true, '受信箱のボタンでコピーした内容が入る');
+  ok(true, '振り分け窓口のボタンでコピーした内容が入る');
   await page.goto(`${BASE}/inbox#add=${encodeURIComponent('ショートカットから来た案（テスト）')}`);
   await page.locator('.inbox-item', { hasText: 'ショートカットから来た案' }).waitFor();
   ok(!page.url().includes('#add='), 'ショートカットのURLで受け取り、URLの本文はすぐ消す');
   await page.reload();
   await page.locator('.inbox-item').first().waitFor();
   ok((await page.locator('.inbox-item', { hasText: 'ショートカットから来た案' }).count()) === 1, '再読み込みしても二重に入らない');
-  await noOverflow(page, '取り込みボタン後の受信箱');
+  await noOverflow(page, '取り込みボタン後の振り分け窓口');
 
   // 資料庫と検索
   await page.getByRole('button', { name: '資料庫', exact: true }).click();
@@ -584,8 +585,10 @@ for (const [label, width, height] of [
   ok((await page.locator('section.prop', { hasText: '桜が散る' }).getByText('一部採用').count()) === 1 && (await page.locator('section.prop', { hasText: 'Gemini' }).getByText('一部採用').count()) === 1, '使った案は「一部採用」と表示');
   await noOverflow(page, '部分採用のあと');
 
-  // 決定事項：受信箱から選んだ行だけ登録 → 未決を決定に（理由つき）→ 履歴
-  await page.getByRole('button', { name: '受信箱', exact: true }).click();
+  // 決定事項・制作記憶は今は表示しない（src/lib/features.ts の SHOW_DECISIONS_AND_MEMORY）
+  if (SHOW_DECISIONS_AND_MEMORY) {
+  // 決定事項：振り分け窓口から選んだ行だけ登録 → 未決を決定に（理由つき）→ 履歴
+  await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
   await page.getByRole('button', { name: '貼り付けて取り込む' }).click();
   await page.getByLabel('AIの出力').fill(`---\nworkId: ${wid.w}\nkind: other\nsourceAI: ChatGPT\n---\n## 決定事項\n- 校庭に桜の木を置く（理由：季節感）\n## 未決\n- チャイムの音を描くか\n## 不採用\n- 雨の日にする（理由：暗くなる）\n## 次の作業\n- 3ページ目のネーム`);
   await page.locator('.modal').getByRole('button', { name: '取り込む', exact: true }).click();
@@ -614,7 +617,8 @@ for (const [label, width, height] of [
   await page.screenshot({ path: `${OUT}/${tag}-23-decisions.png`, fullPage: true });
   await page.getByRole('button', { name: 'ホーム', exact: true }).click();
   await page.getByText('3ページ目のネーム').waitFor();
-  ok(true, 'ホームの「次の制作」に決定事項の次の作業が出る');
+  ok(true, 'ホームの「次の作業」に決定事項の次の作業が出る');
+  }
   await noOverflow(page, 'ホーム（第3段階のあと）');
   await page.screenshot({ path: `${OUT}/${tag}-24-home-after.png`, fullPage: true });
 
@@ -639,7 +643,8 @@ for (const [label, width, height] of [
   await page.locator('.rule', { hasText: 'ていねい語' }).getByRole('button', { name: '使わない' }).click();
   await page.getByText('同じ項目のルールが重なっています').waitFor({ state: 'detached' });
   ok(true, '制作ルール：片方を使わないにすると重なりが消える');
-  await page.getByRole('button', { name: '受信箱', exact: true }).click();
+  if (SHOW_DECISIONS_AND_MEMORY) {
+  await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
   await page.getByRole('button', { name: '貼り付けて取り込む' }).click();
   await page.getByLabel('AIの出力').fill(`---\nworkId: ${wid.w}\nkind: other\ntitle: 話し合いの要約\nsourceAI: Gemini\n---\n第1話は校庭での出会いを描くことにした`);
   await page.locator('.modal').getByRole('button', { name: '取り込む', exact: true }).click();
@@ -650,9 +655,10 @@ for (const [label, width, height] of [
   await page.locator('.mem', { hasText: '校庭での出会い' }).getByText('承認待ち').waitFor();
   await page.locator('.mem', { hasText: '校庭での出会い' }).getByRole('button', { name: '✓ 承認する' }).click();
   await page.locator('.mem', { hasText: '校庭での出会い' }).getByText('承認済み').waitFor();
-  ok(true, '制作記憶：受信箱から承認待ちで入り、承認できる');
+  ok(true, '制作記憶：振り分け窓口から承認待ちで入り、承認できる');
   await noOverflow(page, '制作記憶');
   await page.screenshot({ path: `${OUT}/${tag}-26-memory.png`, fullPage: true });
+  }
 
   // 整合性チェック
   await page.goto(`${BASE}/works/${wid.w}`);
@@ -667,11 +673,11 @@ for (const [label, width, height] of [
   // AIとの直接連携（ここではサーバーが無いので「つながらない」表示になる）
   await page.goto(`${BASE}/settings`);
   await page.getByRole('button', { name: 'AIとの直接連携を開く' }).click();
-  await page.getByText('AIにできるのは「読む」と「案を受信箱に出す」だけ', { exact: false }).waitFor();
+  await page.getByText('AIにできるのは「読む」と「案を振り分け窓口に出す」だけ', { exact: false }).waitFor();
   await noOverflow(page, 'AIとの直接連携');
   await page.screenshot({ path: `${OUT}/${tag}-30-ai.png`, fullPage: true });
 
-  // 制作依頼：ページの画面から頼む → 資料を確認 → プロンプトをコピー → 返事を受信箱へ → 依頼IDつきの案
+  // 制作依頼：ページの画面から頼む → 資料を確認 → プロンプトをコピー → 返事を振り分け窓口へ → 依頼IDつきの案
   await page.goto(`${BASE}/episodes/${wid.e}/p/2/textname`);
   await page.getByRole('button', { name: /このページのテキストネームをAIに頼む/ }).click();
   await page.getByText('1. 頼みたいこと').waitFor();
@@ -700,9 +706,9 @@ for (const [label, width, height] of [
   await page.goto(`${BASE}/requests`);
   await page.locator('.list-btn', { hasText: '送った' }).first().waitFor();
   await noOverflow(page, '制作依頼の一覧');
-  await page.getByRole('button', { name: '受信箱', exact: true }).click();
+  await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
   await page.evaluate((t) => navigator.clipboard.writeText(t), reply);
-  await page.getByRole('button', { name: /コピーした内容を取り込む/ }).click();
+  await page.getByRole('button', { name: /生成したテキストを取り込む/ }).click();
   await page.locator('.inbox-item', { hasText: '校門の前' }).getByText('登録できます').waitFor();
   ok(true, '制作依頼：返事は見出しだけで振り分け先が決まる');
   await page.locator('.inbox-item', { hasText: '校門の前' }).getByRole('button', { name: '案として登録' }).click();

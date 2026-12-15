@@ -61,9 +61,9 @@ export function nextLine(p: Progress): string {
 /** Claude に頼む文（作画はアプリから書き出すので無し） */
 export function askText(workTitle: string, ep: Episode, n: { kind: StepKey; page: number | null }): string | null {
   const who = `「${workTitle}」第${ep.number}話`;
-  if (n.kind === 'story') return `${who}のストーリーを考えて、受信箱に出して`;
-  if (n.kind === 'textname') return n.page && n.page > 1 ? `${who}のテキストネームを${n.page}ページ目から最後まで作って、受信箱に出して` : `${who}のテキストネームを全ページ作って、受信箱に出して`;
-  if (n.kind === 'imagename') return `${who}の画像ネームの下書きを作って、受信箱に出して`;
+  if (n.kind === 'story') return `${who}のストーリーを考えて、振り分け窓口に出して`;
+  if (n.kind === 'textname') return n.page && n.page > 1 ? `${who}のテキストネームを${n.page}ページ目から最後まで作って、振り分け窓口に出して` : `${who}のテキストネームを全ページ作って、振り分け窓口に出して`;
+  if (n.kind === 'imagename') return `${who}の画像ネームの下書きを作って、振り分け窓口に出して`;
   return null;
 }
 
@@ -210,15 +210,15 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
     const what = k === 'story' ? 'この話のストーリー' : `${next.page}ページ目のテキストネーム`;
     steps = LITE
       ? [
-          // 手軽コース：AIは受信箱へ直接出せないので、依頼文を作ってAIに貼り、答えをコピーして受信箱で取り込む
+          // 手軽コース：AIは振り分け窓口へ直接出せないので、依頼文を作ってAIに貼り、答えをコピーして振り分け窓口で取り込む
           { title: 'AIへの依頼文を作る', desc: `${what}の依頼文（引き継ぎ資料つき）ができます。開いた画面の下の「プロンプトをコピー」を押します。`, done: arrived, btn: { label: '依頼文を作る ›', run: () => openRequest(ep, k, k === 'story' ? null : next.page), primary: true } },
           { title: 'AIに貼って送る', desc: 'Claude や ChatGPT など、ふだん使っているAIに貼って送ります。', done: arrived ? true : null },
-          { title: '答えをコピーして、受信箱で取り込む', desc: 'AIの答えをコピーしてから、下のメニューの受信箱で「コピーした内容を取り込む」を押し、案として登録します。', done: pendingOf(k).length === 0 && arrived, btn: { label: '受信箱を開く ›', run: () => navigate('/inbox') } },
+          { title: '答えをコピーして、振り分け窓口で取り込む', desc: 'AIの答えをコピーしてから、下のメニューの振り分け窓口で「生成したテキストを取り込む」を押し、案として登録します。', done: pendingOf(k).length === 0 && arrived, btn: { label: '振り分け窓口を開く ›', run: () => navigate('/inbox') } },
         ]
       : [
       ...prep,
       { title: 'Claudeに頼む', desc: `頼む文：${ask}`, done: arrived, btn: ask ? { label: '頼む文をコピー', run: () => copy(ask) } : undefined },
-      { title: '受信箱で読んで、案として登録', desc: '届くと、下のメニューの受信箱に数字が出ます。', done: pendingOf(k).length === 0 && arrived, btn: { label: '受信箱を開く ›', run: () => navigate('/inbox') } },
+      { title: '振り分け窓口で読んで、案として登録', desc: '届くと、下のメニューの振り分け窓口に数字が出ます。', done: pendingOf(k).length === 0 && arrived, btn: { label: '振り分け窓口を開く ›', run: () => navigate('/inbox') } },
         ];
     steps = [
       ...steps,
@@ -235,7 +235,7 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
           // MANGA BLOCKING とつないでいるとき：ファイルの保存・読み込みなしの4手順
           ...prep,
           { title: 'Claudeに下書きを頼む', desc: `頼む文：${ask}`, done: drafts.length > 0 || imported || link.arrived, btn: ask ? { label: '頼む文をコピー', run: () => copy(ask) } : undefined },
-          { title: '受信箱で「MANGA BLOCKINGへ送る」', desc: '届いた「画像ネームの下書き」で押します。', done: sentOn || link.arrived, btn: { label: '受信箱の下書きを開く ›', run: () => navigate('/inbox') } },
+          { title: '振り分け窓口で「MANGA BLOCKINGへ送る」', desc: '届いた「画像ネームの下書き」で押します。', done: sentOn || link.arrived, btn: { label: '振り分け窓口の下書きを開く ›', run: () => navigate('/inbox') } },
           { title: 'MANGA BLOCKINGで仕上げて送り返す', desc: 'ホーム画面の「M.BLOCKING」を開き、ホームの「届いた下書き」から、コマ・人型・吹き出しを動かしたら、「書き出し」→「MANGA MASTER BASE へ送る」。', done: link.arrived || imported ? true : null },
           { title: '届いたら、見て取り込む', desc: link.arrived ? 'この話に届いています。各ページに「検討中」として入ります。' : `届くと、この画面の上に「届きました」と出ます。${next.page}ページ目の画像ネームは、まだ入っていません。`, done: imported, btn: onImport && (link.arrived || !imported) ? { label: link.arrived ? '⇩ 見て取り込む' : '📥 ファイルから取り込む', run: onImport, primary: link.arrived } : undefined },
           { title: `${next.page}ページ目を採用`, done: false, btn: considering ? { label: `${next.page}ページ目を開く ›`, run: openSlot, primary: true } : undefined },
@@ -243,15 +243,15 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
       : [
           ...(LITE
             ? [
-                // 手軽コース：下書きの依頼文を作ってAIに貼り、答えをコピーして受信箱で取り込む
+                // 手軽コース：下書きの依頼文を作ってAIに貼り、答えをコピーして振り分け窓口で取り込む
                 { title: '画像ネームの下書きの依頼文を作る', desc: 'この話の全ページ分の下書き（MANGA BLOCKINGで読み込める設計メモ）の依頼文ができます。開いた画面の下の「プロンプトをコピー」を押します。', done: drafts.length > 0 || imported, btn: { label: '依頼文を作る ›', run: () => openRequest(ep, 'namedraft', null), primary: true } },
                 { title: 'AIに貼って送る', desc: 'Claude や ChatGPT など、ふだん使っているAIに貼って送ります。', done: drafts.length > 0 || imported ? true : null },
-                { title: '答えを受信箱で取り込み、ファイルに保存', desc: 'AIの答えをコピーしてから、受信箱で「コピーした内容を取り込む」を押します。届いた「画像ネームの下書き」で「ファイルで保存」を押します。', done: sentOn, btn: { label: '受信箱を開く ›', run: () => navigate('/inbox') } },
+                { title: '答えを振り分け窓口で取り込み、ファイルに保存', desc: 'AIの答えをコピーしてから、振り分け窓口で「生成したテキストを取り込む」を押します。届いた「画像ネームの下書き」で「ファイルで保存」を押します。', done: sentOn, btn: { label: '振り分け窓口を開く ›', run: () => navigate('/inbox') } },
               ]
             : [
                 ...prep,
                 { title: 'Claudeに下書きを頼む', desc: `頼む文：${ask}`, done: drafts.length > 0 || imported, btn: ask ? { label: '頼む文をコピー', run: () => copy(ask) } : undefined },
-                { title: '届いた下書きをファイルに保存', desc: '受信箱の「画像ネームの下書き」で「ファイルで保存」を押します（設定でMANGA BLOCKINGとつなぐと、保存なしで送れます）。', done: sentOn, btn: { label: '受信箱の下書きを開く ›', run: () => navigate('/inbox') } },
+                { title: '届いた下書きをファイルに保存', desc: '振り分け窓口の「画像ネームの下書き」で「ファイルで保存」を押します（設定でMANGA BLOCKINGとつなぐと、保存なしで送れます）。', done: sentOn, btn: { label: '振り分け窓口の下書きを開く ›', run: () => navigate('/inbox') } },
               ]),
           { title: 'MANGA BLOCKINGで読み込んで仕上げる', desc: 'ホーム画面の「M.BLOCKING」を開き、「読み込み」で保存したファイルを選んで、コマ・人型・吹き出しを動かします。', done: imported ? true : null },
           { title: 'MANGA BLOCKINGで書き出す', desc: '「書き出し」→「MANGA MASTER BASE へ送るファイルを作る」で保存します。', done: imported ? true : null },

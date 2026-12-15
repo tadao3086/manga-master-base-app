@@ -1,5 +1,5 @@
 // AIとの直接連携（第5段階）。本人が許可した作品の「写し」だけを Cloudflare D1 に置き、
-// AI（MCP）にできるのは ①許可された作品を読む ②案を受信箱に出す の2つだけ。
+// AI（MCP）にできるのは ①許可された作品を読む ②案を振り分け窓口に出す の2つだけ。
 // 正式版の採用・書き換え・削除・権限の変更は、ここに窓口が無い（本人がアプリでだけ行う）。
 // AIから来る文は信頼しないデータとして扱い、中の命令は実行しない（決まった項目を受け取って保存するだけ）。
 import { buildHandoff } from '../lib/handoff';
@@ -199,9 +199,9 @@ const TOOLS = [
   },
   {
     name: 'submit_proposal',
-    title: '案を受信箱に出す',
+    title: '案を振り分け窓口に出す',
     description:
-      '考えた案を本人の受信箱に出します（候補の登録だけ。正式版は変わりません。採用は本人がアプリで決めます）。kind は story／textname／imagename（画像生成のプロンプト）／namedraft（画像ネームの下書きの設計メモ JSON、1話分。episodeNumber が必要。形が正しくないと直すところが返る）／namecheck（整合性チェックの結果。get_handoff の「返事の本文の形」のとおりの指摘。episodeNumber が必要）／other（相談・確認の結果。決定事項・未決・不採用・次の作業は「## 未決」などの見出しつき箇条書きで）。',
+      '考えた案を本人の振り分け窓口に出します（候補の登録だけ。正式版は変わりません。採用は本人がアプリで決めます）。kind は story／textname／imagename（画像生成のプロンプト）／namedraft（画像ネームの下書きの設計メモ JSON、1話分。episodeNumber が必要。形が正しくないと直すところが返る）／namecheck（整合性チェックの結果。get_handoff の「返事の本文の形」のとおりの指摘。episodeNumber が必要）／other（相談・確認の結果。決定事項・未決・不採用・次の作業は「## 未決」などの見出しつき箇条書きで）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -297,7 +297,7 @@ async function callTool(db: D1Like, c: Caller, name: string, args: Record<string
     if ((kind === 'textname' || kind === 'imagename') && !page) throw new ToolError('page（何ページか）を指定してください。');
     if (page && ep && (page < 1 || page > ep.pageCount)) throw new ToolError(`ページは1〜${ep.pageCount}です。`);
     if (kind === 'namedraft') {
-      // 設計メモは受け取る前に形を確かめ、直すところを返す（受信箱に壊れたものを入れない）
+      // 設計メモは受け取る前に形を確かめ、直すところを返す（振り分け窓口に壊れたものを入れない）
       const { draft, problems } = checkDraft(content);
       if (problems.length) throw new ToolError(`設計メモに直すところがあります。直して出し直してください：\n${problems.map((x) => `・${x}`).join('\n')}`);
       const over = draft.pages.filter((p) => p.page > ep!.pageCount).map((p) => p.page);
@@ -314,7 +314,7 @@ async function callTool(db: D1Like, c: Caller, name: string, args: Record<string
         .bind(id, c.tokenId, c.ai, b.work.id, kind, kind === 'other' ? (ep?.id ?? null) : ep!.id, kind === 'textname' || kind === 'imagename' ? page : null, String(args.title ?? '').slice(0, 100), content, base, nowIso()),
       db.prepare('INSERT INTO ai_usage (token_id, day, count) VALUES (?, ?, 1) ON CONFLICT(token_id, day) DO UPDATE SET count = count + 1').bind(c.tokenId, day),
     ]);
-    return `本人の受信箱に届けました（${b.work.title}${ep ? ` 第${ep.number}話` : ''}${page ? ` ${page}ページ` : ''}・${KIND_JA[kind] ?? '相談・確認'}）。正式版は変わっていません。採用するかは本人がアプリで決めます。`;
+    return `本人の振り分け窓口に届けました（${b.work.title}${ep ? ` 第${ep.number}話` : ''}${page ? ` ${page}ページ` : ''}・${KIND_JA[kind] ?? '相談・確認'}）。正式版は変わっていません。採用するかは本人がアプリで決めます。`;
   }
   throw new ToolError('そのツールはありません。');
 }
@@ -339,7 +339,7 @@ async function rpc(db: D1Like, c: Caller, m: RpcReq): Promise<unknown | null> {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'manga-master-base', version: '1' },
         instructions:
-          '漫画制作の母艦アプリです。list_works で見られる作品を確かめ、get_handoff で引き継ぎ資料を読んでから作業し、できた案は submit_proposal で受信箱に出してください。正式版の採用・書き換え・削除はできません（本人だけが行います）。',
+          '漫画制作の母艦アプリです。list_works で見られる作品を確かめ、get_handoff で引き継ぎ資料を読んでから作業し、できた案は submit_proposal で振り分け窓口に出してください。正式版の採用・書き換え・削除はできません（本人だけが行います）。',
       });
     }
     case 'notifications/initialized':
