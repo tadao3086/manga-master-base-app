@@ -304,7 +304,7 @@ export function MemoryPage({ workId }: { workId: string }) {
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(makeSummaryRequest({ workId: work.id, workTitle: work.title }));
-                toast('依頼文をコピーしました。AIとの会話の最後に貼り、答えを受信箱へ入れて「制作記憶に入れる」を押してください');
+                toast('依頼文をコピーしました。AIとの会話の最後に貼り、答えを振り分け窓口へ入れて「制作記憶に入れる」を押してください');
               } catch {
                 toast('コピーできませんでした', 'error');
               }

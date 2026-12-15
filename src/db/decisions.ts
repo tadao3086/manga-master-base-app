@@ -1,5 +1,5 @@
 // 決定事項：決定・未決・不採用・次の作業（済み）。状態を変えると履歴に残す。
-// AIの出力から登録するときは、本人が印を付けた行だけを登録し、出典（受信箱の原文）とつないでおく。
+// AIの出力から登録するときは、本人が印を付けた行だけを登録し、出典（振り分け窓口の原文）とつないでおく。
 import { db, newId, now } from './db';
 import type { Decision, DecisionHistory, DecisionStatus, Episode, InboxItem, TrashItem, Work } from './types';
 import { DECISION_LABEL } from './types';
@@ -103,7 +103,7 @@ export async function trashDecision(id: string): Promise<void> {
   await tx.done;
 }
 
-/** 受信箱の1件から、本人が選んだ行だけを決定事項に登録する（出典をつなぐ）。まとめて1回で書き込む */
+/** 振り分け窓口の1件から、本人が選んだ行だけを決定事項に登録する（出典をつなぐ）。まとめて1回で書き込む */
 export async function fileDecisionsFromInbox(inboxId: string, workId: string, picks: NewDecision[]): Promise<Decision[]> {
   if (picks.length === 0) throw new Error('登録する行を選んでください。');
   const d = await db();
@@ -126,7 +126,7 @@ export async function fileDecisionsFromInbox(inboxId: string, workId: string, pi
   return out;
 }
 
-/** 受信箱の1件から、登録の候補（決定・未決・不採用・次の作業）を並べる */
+/** 振り分け窓口の1件から、登録の候補（決定・未決・不採用・次の作業）を並べる */
 export function decisionCandidates(it: Pick<InboxItem, 'decisions' | 'openQuestions' | 'nextActions' | 'rejectedList'>, split: (l: string) => { text: string; reason: string }) {
   const rows: { status: DecisionStatus; text: string; reason: string }[] = [];
   for (const l of it.decisions) rows.push({ status: 'decided', ...split(l) });

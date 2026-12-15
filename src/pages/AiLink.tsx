@@ -40,11 +40,11 @@ export default function AiLinkPage() {
         <h2 className="ep-title">AIとの直接連携</h2>
       </div>
       <Card>
-        <p className="small">AI（Claude など）が、このアプリの作品を直接読んで、案を受信箱に出せるようにします。コピーして貼る方法は今までどおり使えます。</p>
+        <p className="small">AI（Claude など）が、このアプリの作品を直接読んで、案を振り分け窓口に出せるようにします。コピーして貼る方法は今までどおり使えます。</p>
         <ul className="plan-list small">
           <li>ここでつなぐのは最初の1回だけ。どの作品を見せるかは、作品の画面の「AIに見せる」でAIごとにチェックします</li>
           <li>AIが見られるのは、チェックを入れた作品の作品情報だけ（Cloudflare の本人のアカウントに置きます）</li>
-          <li>AIにできるのは「読む」と「案を受信箱に出す」だけ。採用・正式版の書き換え・削除・権限の変更はできません</li>
+          <li>AIにできるのは「読む」と「案を振り分け窓口に出す」だけ。採用・正式版の書き換え・削除・権限の変更はできません</li>
           <li>AIごとに専用の住所（鍵つき）を作って、AIの設定に貼ります。いつでも取り消せます</li>
         </ul>
       </Card>
@@ -70,11 +70,11 @@ export default function AiLinkPage() {
                     const r = await pullAiInbox();
                     if (r.failed) toast(`${r.failed}件は取り込めませんでした`, 'error');
                   },
-                  'AIから直接届いたものを受信箱に入れました',
+                  'AIから直接届いたものを振り分け窓口に入れました',
                 )
               }
             >
-              ⇩ AIから直接届いたものが {s.inbox}件 あります。受信箱に取り込む ›
+              ⇩ AIから直接届いたものが {s.inbox}件 あります。振り分け窓口に取り込む ›
             </button>
           )}
 

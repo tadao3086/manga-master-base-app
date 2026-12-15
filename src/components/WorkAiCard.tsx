@@ -56,7 +56,7 @@ export default function WorkAiCard({ workId }: { workId: string }) {
           );
         })}
       </div>
-      <p className="muted small">チェックを入れたAIだけが、この作品を読んで案を受信箱に出せます。チェックを入れると、つないでいる住所で読める作品が1つ増えます（住所はそのままで、貼り直しはいりません）。</p>
+      <p className="muted small">チェックを入れたAIだけが、この作品を読んで案を振り分け窓口に出せます。チェックを入れると、つないでいる住所で読める作品が1つ増えます（住所はそのままで、貼り直しはいりません）。</p>
       {anyShown && <AiSyncBar workId={workId} tick={tick} />}
     </Card>
   );

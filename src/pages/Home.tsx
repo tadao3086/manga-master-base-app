@@ -63,7 +63,7 @@ export default function Home() {
       <DeviceArrivedNotice />
       {data.inboxPending > 0 && (
         <button className="notice" onClick={() => navigate('/inbox')}>
-          ⇩ 受信箱に確認待ちが {data.inboxPending}件 あります ›
+          ⇩ 振り分け窓口に確認待ちが {data.inboxPending}件 あります ›
         </button>
       )}
       <HomeNextSteps data={nextRows} />

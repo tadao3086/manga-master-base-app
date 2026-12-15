@@ -89,7 +89,7 @@ export default function Library() {
       ) : (
         <>
           <Card title="資料">
-            <p className="muted small">受信箱で「資料にする」を押したものと、ここで入れたものが並びます。未整理のままでも検索できます。</p>
+            <p className="muted small">振り分け窓口で「資料にする」を押したものと、ここで入れたものが並びます。未整理のままでも検索できます。</p>
             <div className="row-btns left">
               <button className="btn primary" onClick={() => setAdding(true)}>
                 資料を追加
@@ -267,7 +267,7 @@ function AddModal({ works, onClose, onDone }: { works: Work[]; onClose: () => vo
   );
 }
 
-/** 開いて読む・整理する。受信箱のもの（資料以外）は読むだけ＋受信箱へ */
+/** 開いて読む・整理する。振り分け窓口のもの（資料以外）は読むだけ＋振り分け窓口へ */
 function OpenModal({ item, works, onClose, onSaved }: { item: InboxItem; works: Work[]; onClose: () => void; onSaved: () => void }) {
   const material = item.status === 'archived';
   const [title, setTitle] = useState(item.title);
@@ -275,7 +275,7 @@ function OpenModal({ item, works, onClose, onSaved }: { item: InboxItem; works: 
   const [memo, setMemo] = useState(item.memo ?? '');
   const [organized, setOrganized] = useState(!!item.organized);
   return (
-    <Modal title={material ? '資料' : `受信箱（${INBOX_STATUS_LABEL[item.status]}）`} onClose={onClose}>
+    <Modal title={material ? '資料' : `振り分け窓口（${INBOX_STATUS_LABEL[item.status]}）`} onClose={onClose}>
       <p className="muted small">
         {item.fileName ?? '貼り付け'}・{fmtDate(item.createdAt)}
         {item.sourceAi !== '不明' ? `・${item.sourceAi}` : ''}
@@ -316,11 +316,11 @@ function OpenModal({ item, works, onClose, onSaved }: { item: InboxItem; works: 
               className="btn"
               onClick={async () => {
                 await setInboxStatus(item.id, 'pending');
-                toast('受信箱の確認待ちに戻しました（案として登録できます）');
+                toast('振り分け窓口の確認待ちに戻しました（案として登録できます）');
                 onSaved();
               }}
             >
-              受信箱に戻す
+              振り分け窓口に戻す
             </button>
             <button
               className="btn primary"
@@ -339,7 +339,7 @@ function OpenModal({ item, works, onClose, onSaved }: { item: InboxItem; works: 
           </>
         ) : (
           <button className="btn primary" onClick={() => navigate('/inbox')}>
-            受信箱で開く
+            振り分け窓口で開く
           </button>
         )}
       </div>

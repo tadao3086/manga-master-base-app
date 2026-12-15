@@ -59,9 +59,9 @@ await page.getByText('連携コードができました').waitFor();
 await shot('m3-code-made');
 await page.getByRole('button', { name: /閉じる/ }).first().click().catch(() => page.keyboard.press('Escape'));
 
-// 受信箱：画像ネームの下書き
+// 振り分け窓口：画像ネームの下書き
 const draftJson = readFileSync(new URL('../fixtures/name-draft-test-ep1.json', import.meta.url), 'utf8');
-await page.getByRole('button', { name: '受信箱', exact: true }).click();
+await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
 await page.getByRole('button', { name: '貼り付けて取り込む' }).click();
 await page.getByLabel('AIの出力').fill(`---\nworkId: ${wid.w}\nepisodeId: ${wid.e}\nkind: namedraft\nsourceAI: Claude\ntitle: 第1話の画像ネーム下書き\n---\n${draftJson}`);
 await page.locator('.modal').getByRole('button', { name: '取り込む', exact: true }).click();

@@ -138,7 +138,7 @@ export default function Decisions({ workId }: { workId: string }) {
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(makeDecisionRequest({ workId: work.id, workTitle: work.title }));
-                toast('依頼文をコピーしました。AIとの会話の最後に貼ってください。答えは受信箱へ');
+                toast('依頼文をコピーしました。AIとの会話の最後に貼ってください。答えは振り分け窓口へ');
               } catch {
                 toast('コピーできませんでした', 'error');
               }

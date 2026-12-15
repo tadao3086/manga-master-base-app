@@ -76,7 +76,7 @@ export default function RequestsPage() {
   );
 }
 
-/** 例：案 2（採用 1・一部採用 1）・受信箱で確認待ち 1 */
+/** 例：案 2（採用 1・一部採用 1）・振り分け窓口で確認待ち 1 */
 function outcomeLine(o: RequestOutcome): string {
   const n = (f: (p: Proposal) => boolean) => o.proposals.filter(f).length;
   const adopted = n((p) => p.status === 'adopted');
@@ -84,7 +84,7 @@ function outcomeLine(o: RequestOutcome): string {
   const parts = [`届いた案 ${o.proposals.length}`];
   const inner = [adopted && `採用 ${adopted}`, partial && `一部採用 ${partial}`].filter(Boolean);
   if (inner.length) parts[0] += `（${inner.join('・')}）`;
-  if (o.pending.length) parts.push(`受信箱で確認待ち ${o.pending.length}`);
+  if (o.pending.length) parts.push(`振り分け窓口で確認待ち ${o.pending.length}`);
   return parts.join('・');
 }
 
@@ -246,7 +246,7 @@ export function RequestEditor({ id }: { id: string }) {
           setTimeout(() => URL.revokeObjectURL(a.href), 10000);
         }
         await markSent(r.id, text, refVersionsOf(h));
-        toast(how === 'copy' ? 'コピーしました。AIに貼ってください。返事は受信箱の📋で取り込めます' : '.md ファイルを保存しました。AIに渡してください');
+        toast(how === 'copy' ? 'コピーしました。AIに貼ってください。返事は振り分け窓口の📋で取り込めます' : '.md ファイルを保存しました。AIに渡してください');
         reload();
       } catch {
         toast(how === 'copy' ? 'コピーできませんでした。全文を長押ししてコピーしてください' : '保存できませんでした', 'error');
@@ -271,7 +271,7 @@ export function RequestEditor({ id }: { id: string }) {
 
       {r.status === 'sent' && r.purpose === 'namecheck' && r.episodeId && (
         <Card title="届いた返事">
-          <p className="muted small">AIの返事を受信箱の📋で取り込むと、チェック結果の画面で指摘ごとに採用・見送りを決められます。</p>
+          <p className="muted small">AIの返事を振り分け窓口の📋で取り込むと、チェック結果の画面で指摘ごとに採用・見送りを決められます。</p>
           <button className="btn wide" onClick={() => navigate(`/episodes/${r.episodeId}/namecheck`)}>
             チェック結果を見る
           </button>
@@ -281,12 +281,12 @@ export function RequestEditor({ id }: { id: string }) {
       {r.status === 'sent' && r.purpose !== 'namecheck' && (
         <Card title="届いた返事と採用状況">
           {!data.out || (data.out.proposals.length === 0 && data.out.pending.length === 0) ? (
-            <p className="muted small">まだ届いていません。AIの答えを受信箱の📋で取り込み、「案として登録」すると、ここに並びます。</p>
+            <p className="muted small">まだ届いていません。AIの答えを振り分け窓口の📋で取り込み、「案として登録」すると、ここに並びます。</p>
           ) : (
             <>
               {data.out.pending.length > 0 && (
                 <button className="notice" onClick={() => navigate('/inbox')}>
-                  ⇩ 受信箱で確認待ちが {data.out.pending.length}件 あります ›
+                  ⇩ 振り分け窓口で確認待ちが {data.out.pending.length}件 あります ›
                 </button>
               )}
               <ul className="list">

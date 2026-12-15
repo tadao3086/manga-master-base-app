@@ -1,5 +1,5 @@
-// 資料庫：受信箱で「資料にする」を押したもの＋資料庫に直接入れたもの。
-// 保存先は受信箱と同じ表（sources、origin 'inbox'、状態 archived）。未整理のままでも検索できる。
+// 資料庫：振り分け窓口で「資料にする」を押したもの＋資料庫に直接入れたもの。
+// 保存先は振り分け窓口と同じ表（sources、origin 'inbox'、状態 archived）。未整理のままでも検索できる。
 import { db, newId, now } from './db';
 import type { InboxItem, Work } from './types';
 

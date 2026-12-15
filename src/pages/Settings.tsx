@@ -166,7 +166,7 @@ export default function Settings() {
 
       {!LITE && (
         <Card title="AIとの直接連携">
-          <p className="muted small">Claude などのAIが、許可した作品を直接読んで、案を受信箱に出せるようにします（読むことと案を出すことだけ。採用・削除はできません）。</p>
+          <p className="muted small">Claude などのAIが、許可した作品を直接読んで、案を振り分け窓口に出せるようにします（読むことと案を出すことだけ。採用・削除はできません）。</p>
           <button className="btn" onClick={() => navigate('/ai')}>
             AIとの直接連携を開く
           </button>

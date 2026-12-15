@@ -353,7 +353,7 @@ export function makeDecisionRequest(t: { workId: string; workTitle: string }): s
   ].join('\n');
 }
 
-/** アプリが作った「制作依頼（AIに送る依頼文）」そのものか。AIの返事ではないので、受信箱には入れない */
+/** アプリが作った「制作依頼（AIに送る依頼文）」そのものか。AIの返事ではないので、振り分け窓口には入れない */
 export function looksLikeRequestText(text: string): boolean {
   const head = text.replace(/^\uFEFF/, '').trimStart().slice(0, 400);
   return /^#\s*制作依頼[:：]/.test(head) || head.includes('これは漫画制作の引き継ぎ資料です');

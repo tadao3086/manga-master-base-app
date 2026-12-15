@@ -46,7 +46,7 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
   const [unadopt, setUnadopt] = useState<{ p: Proposal; s: ProposalStatus } | null>(null);
   const [comparing, setComparing] = useState(false);
   const [merging, setMerging] = useState<MergeStart | null>(null);
-  // 受信箱から登録して開いたときは、いま入った案（いちばん新しい案）まで画面を動かす
+  // 振り分け窓口から登録して開いたときは、いま入った案（いちばん新しい案）まで画面を動かす
   useEffect(() => {
     if (!data || !data.mine.length) return;
     let flag: string | null = null;

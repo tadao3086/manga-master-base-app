@@ -65,7 +65,7 @@ export default function CheckPage({ workId }: { workId: string }) {
       )}
 
       <Card title="AIに確認を頼む">
-        <p className="muted small">人物（性格・口調・設定）・伏線・物語の流れの食い違いは、アプリでは分かりません。全部の話のストーリー・キャラ設定・伏線・時系列・決定事項をまとめた資料を作り、AIに確認を頼めます。答えの「未決」の箇条書きは、受信箱から決定事項に登録できます。</p>
+        <p className="muted small">人物（性格・口調・設定）・伏線・物語の流れの食い違いは、アプリでは分かりません。全部の話のストーリー・キャラ設定・伏線・時系列・決定事項をまとめた資料を作り、AIに確認を頼めます。答えの「未決」の箇条書きは、振り分け窓口から決定事項に登録できます。</p>
         <button
           className="btn primary wide"
           onClick={async () => {

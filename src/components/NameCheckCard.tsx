@@ -17,7 +17,7 @@ export default function NameCheckCard({ ep }: { ep: Episode }) {
     line = hasText ? 'まだチェックしていません' : 'テキストネームの正式版ができたら、チェックを頼めます';
     if (hasText) btn = { label: 'チェックを頼む', go: () => requestNameCheck(ep.workId, ep.id) };
   } else if (data.kind === 'requested') {
-    line = data.sent ? '依頼しました。AIの返事を受信箱に取り込むと、結果が見られます' : '依頼文を作りました。コピーしてAIに送ってください';
+    line = data.sent ? '依頼しました。AIの返事を振り分け窓口に取り込むと、結果が見られます' : '依頼文を作りました。コピーしてAIに送ってください';
     btn = { label: '依頼を開く', go: () => navigate(`/requests/${data.requestId}`) };
   } else if (data.kind === 'result') {
     line = summaryLine(data.res.findings) + (data.left < data.res.findings.length ? `・残り${data.left}件` : '');

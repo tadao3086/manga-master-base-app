@@ -136,7 +136,7 @@ export function requestTitle(r: ProductionRequest, work?: Work, ep?: Episode | n
 
 export interface RequestOutcome {
   proposals: Proposal[]; // この依頼への返事として登録した案
-  pending: InboxItem[]; // 届いたが、まだ受信箱で確認待ち
+  pending: InboxItem[]; // 届いたが、まだ振り分け窓口で確認待ち
   partialIds: Set<string>; // いまの正式版で「一部採用」になっている案
 }
 

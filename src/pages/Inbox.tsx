@@ -52,7 +52,7 @@ export default function Inbox() {
     if (done.length) window.dispatchEvent(new Event('mmb-inbox-changed'));
     return done.length ? listInbox() : all;
   });
-  // AIから直接届いたものは、受信箱を開いたら自動で受け取る（つながらなければ何もしない）
+  // AIから直接届いたものは、振り分け窓口を開いたら自動で受け取る（つながらなければ何もしない）
   const direct = useAsync(async () => {
     try {
       const st = await aiStatus();
@@ -157,7 +157,7 @@ export default function Inbox() {
 
   return (
     <div className="stack">
-      <div className="seg seg4" role="tablist" aria-label="受信箱の絞り込み">
+      <div className="seg seg4" role="tablist" aria-label="振り分け窓口の絞り込み">
         {(['pending', 'filed', 'archived', 'dismissed'] as Tab[]).map((s) => (
           <button key={s} role="tab" aria-selected={tab === s} className={tab === s ? 'seg-item on' : 'seg-item'} onClick={() => setTab(s)}>
             {s === 'pending' ? '確認待ち' : s === 'filed' ? '登録済み' : s === 'archived' ? '資料' : '片付け'} {count(s)}
@@ -361,7 +361,7 @@ export default function Inbox() {
 
       <Card title="AIの出力を受け取る">
         <button
-          className="btn primary wide"
+          className="btn wide"
           disabled={clipBusy}
           aria-busy={clipBusy}
           onClick={async () => {
@@ -535,7 +535,7 @@ function PasteModal({ onClose, onDone }: { onClose: () => void; onDone: () => vo
   );
 }
 
-/** 作品・話・ページ・種類を選ぶ（受信箱の振り分けと、テンプレート作りで共通） */
+/** 作品・話・ページ・種類を選ぶ（振り分け窓口の振り分けと、テンプレート作りで共通） */
 function TargetFields({
   works,
   episodes,
@@ -662,7 +662,7 @@ function TemplateModal({ works, episodes, onClose }: { works: Work[]; episodes: 
   );
 }
 
-/** 受信箱の1件の「決定・未決・不採用・次の作業」から、印を付けた行だけを決定事項に登録する（本人の承認） */
+/** 振り分け窓口の1件の「決定・未決・不採用・次の作業」から、印を付けた行だけを決定事項に登録する（本人の承認） */
 function FileDecisionsModal({ item, works, episodes, onClose, onDone }: { item: InboxItem; works: Work[]; episodes: Episode[]; onClose: () => void; onDone: () => void }) {
   const [workId, setWorkId] = useState(item.workId ?? '');
   const [rows, setRows] = useState(() => decisionCandidates(item, splitReason).map((r) => ({ ...r, on: true, episodeId: item.episodeId ?? '' })));
@@ -672,7 +672,7 @@ function FileDecisionsModal({ item, works, episodes, onClose, onDone }: { item: 
   const n = rows.filter((r) => r.on && r.text.trim()).length;
   return (
     <Modal title="決定事項に登録" onClose={onClose}>
-      <p className="muted small">印を付けた行だけを登録します。種類・文・理由は直せます。出典として、この受信箱の原文とつないでおきます。</p>
+      <p className="muted small">印を付けた行だけを登録します。種類・文・理由は直せます。出典として、この振り分け窓口の原文とつないでおきます。</p>
       <label className="field">
         <span className="field-label">作品</span>
         <select className="input" aria-label="作品" value={workId} onChange={(e) => (setWorkId(e.target.value), setRows(rows.map((r) => ({ ...r, episodeId: '' }))))}>
@@ -744,12 +744,12 @@ function FileDecisionsModal({ item, works, episodes, onClose, onDone }: { item: 
   );
 }
 
-/** 受信箱の1件を「承認待ち」の制作記憶にする（承認は制作記憶の画面で） */
+/** 振り分け窓口の1件を「承認待ち」の制作記憶にする（承認は制作記憶の画面で） */
 function ToMemoryModal({ item, works, onClose, onDone }: { item: InboxItem; works: Work[]; onClose: () => void; onDone: () => void }) {
   const [workId, setWorkId] = useState(item.workId ?? '');
   return (
     <Modal title="制作記憶に入れる" onClose={onClose}>
-      <p className="muted small">「承認待ち」として入ります。制作記憶の画面で中身を確かめて承認すると、引き継ぎ資料に使われます。原文は受信箱にも残ります。</p>
+      <p className="muted small">「承認待ち」として入ります。制作記憶の画面で中身を確かめて承認すると、引き継ぎ資料に使われます。原文は振り分け窓口にも残ります。</p>
       <label className="field">
         <span className="field-label">作品</span>
         <select className="input" aria-label="作品" value={workId} onChange={(e) => setWorkId(e.target.value)}>
@@ -772,7 +772,7 @@ function ToMemoryModal({ item, works, onClose, onDone }: { item: InboxItem; work
             try {
               await memoryFromInbox(item.id, workId);
               await setInboxStatus(item.id, 'archived');
-              toast('制作記憶に入れました（承認待ち）。受信箱の原文は資料庫に移しました');
+              toast('制作記憶に入れました（承認待ち）。振り分け窓口の原文は資料庫に移しました');
               onDone();
             } catch (e) {
               toast(String((e as Error).message), 'error');
