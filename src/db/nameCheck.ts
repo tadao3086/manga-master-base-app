@@ -203,7 +203,8 @@ export async function applyCheckFixes(itemId: string): Promise<ApplyResult> {
     out.manual.push(...manual);
   }
   const pages = [...new Set([...(cur.checkPages ?? []), ...out.pages.map((p) => p.page)])].sort((a, b) => a - b);
-  const next = settle({ ...cur, checkReview: review, checkPages: pages }, res, ep, t);
+  // 終えた時刻は、新しい版を書いたあとで取る（同じ瞬間の書き込みを「チェック後の変更」と見ないため）
+  const next = settle({ ...cur, checkReview: review, checkPages: pages }, res, ep, now());
   await tx.objectStore('sources').put(next);
   await tx.done;
   return out;
