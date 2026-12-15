@@ -512,7 +512,7 @@ for (const [label, width, height] of [
   // コピーした内容を1回で取り込む（ホームのボタン）・ショートカット（/inbox#add=本文）
   await page.evaluate(() => navigator.clipboard.writeText('クリップボードから来た案（テスト）'));
   await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
-  await page.getByRole('button', { name: /コピーした内容を取り込む/ }).click();
+  await page.getByRole('button', { name: /生成したテキストを取り込む/ }).click();
   await page.getByText('コピーした内容から 1件を受け取りました').waitFor();
   await page.locator('.inbox-item', { hasText: 'クリップボードから来た案' }).waitFor();
   ok(true, '振り分け窓口のボタンでコピーした内容が入る');
@@ -708,7 +708,7 @@ for (const [label, width, height] of [
   await noOverflow(page, '制作依頼の一覧');
   await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
   await page.evaluate((t) => navigator.clipboard.writeText(t), reply);
-  await page.getByRole('button', { name: /コピーした内容を取り込む/ }).click();
+  await page.getByRole('button', { name: /生成したテキストを取り込む/ }).click();
   await page.locator('.inbox-item', { hasText: '校門の前' }).getByText('登録できます').waitFor();
   ok(true, '制作依頼：返事は見出しだけで振り分け先が決まる');
   await page.locator('.inbox-item', { hasText: '校門の前' }).getByRole('button', { name: '案として登録' }).click();

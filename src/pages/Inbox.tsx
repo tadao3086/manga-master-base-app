@@ -381,7 +381,7 @@ export default function Inbox() {
             }
           }}
         >
-          {clipBusy ? '読み込み中…' : '📋 コピーした内容を取り込む'}
+          {clipBusy ? '読み込み中…' : '📋 生成したテキストを取り込む'}
         </button>
         <div className="row-btns left">
           <button className="btn" onClick={() => setPasting(true)}>
@@ -400,7 +400,7 @@ export default function Inbox() {
         </p>
         <p className="field-label">使い方</p>
         <p className="muted small">
-          AIの答えをコピーしてから「コピーした内容を取り込む」を押すだけで受け取れます。コピーがうまくいかないときは「貼り付けて取り込む」、ファイル（.md・.txt・.json、まとめて選べます）なら「ファイルを選ぶ」を使います。原文はそのまま残します。
+          AIの答えをコピーしてから「生成したテキストを取り込む」を押すだけで受け取れます。コピーがうまくいかないときは「貼り付けて取り込む」、ファイル（.md・.txt・.json、まとめて選べます）なら「ファイルを選ぶ」を使います。原文はそのまま残します。
         </p>
         <input
           ref={fileRef}
@@ -415,7 +415,7 @@ export default function Inbox() {
             let n = 0;
             for (const f of files) {
               try {
-                if (f.size > 5 * 1024 * 1024) throw new Error('5MBより大きいので読めません。AIの答えを2つ以上のファイルに分けるか、コピーして「コピーした内容を取り込む」で入れてください');
+                if (f.size > 5 * 1024 * 1024) throw new Error('5MBより大きいので読めません。AIの答えを2つ以上のファイルに分けるか、コピーして「生成したテキストを取り込む」で入れてください');
                 n += (await ingest(await f.text(), { fileName: f.name })).length;
               } catch (err) {
                 toast(`${f.name}：${(err as Error).message}`, 'error');

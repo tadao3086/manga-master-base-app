@@ -213,7 +213,7 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
           // 手軽コース：AIは振り分け窓口へ直接出せないので、依頼文を作ってAIに貼り、答えをコピーして振り分け窓口で取り込む
           { title: 'AIへの依頼文を作る', desc: `${what}の依頼文（引き継ぎ資料つき）ができます。開いた画面の下の「プロンプトをコピー」を押します。`, done: arrived, btn: { label: '依頼文を作る ›', run: () => openRequest(ep, k, k === 'story' ? null : next.page), primary: true } },
           { title: 'AIに貼って送る', desc: 'Claude や ChatGPT など、ふだん使っているAIに貼って送ります。', done: arrived ? true : null },
-          { title: '答えをコピーして、振り分け窓口で取り込む', desc: 'AIの答えをコピーしてから、下のメニューの振り分け窓口で「コピーした内容を取り込む」を押し、案として登録します。', done: pendingOf(k).length === 0 && arrived, btn: { label: '振り分け窓口を開く ›', run: () => navigate('/inbox') } },
+          { title: '答えをコピーして、振り分け窓口で取り込む', desc: 'AIの答えをコピーしてから、下のメニューの振り分け窓口で「生成したテキストを取り込む」を押し、案として登録します。', done: pendingOf(k).length === 0 && arrived, btn: { label: '振り分け窓口を開く ›', run: () => navigate('/inbox') } },
         ]
       : [
       ...prep,
@@ -246,7 +246,7 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
                 // 手軽コース：下書きの依頼文を作ってAIに貼り、答えをコピーして振り分け窓口で取り込む
                 { title: '画像ネームの下書きの依頼文を作る', desc: 'この話の全ページ分の下書き（MANGA BLOCKINGで読み込める設計メモ）の依頼文ができます。開いた画面の下の「プロンプトをコピー」を押します。', done: drafts.length > 0 || imported, btn: { label: '依頼文を作る ›', run: () => openRequest(ep, 'namedraft', null), primary: true } },
                 { title: 'AIに貼って送る', desc: 'Claude や ChatGPT など、ふだん使っているAIに貼って送ります。', done: drafts.length > 0 || imported ? true : null },
-                { title: '答えを振り分け窓口で取り込み、ファイルに保存', desc: 'AIの答えをコピーしてから、振り分け窓口で「コピーした内容を取り込む」を押します。届いた「画像ネームの下書き」で「ファイルで保存」を押します。', done: sentOn, btn: { label: '振り分け窓口を開く ›', run: () => navigate('/inbox') } },
+                { title: '答えを振り分け窓口で取り込み、ファイルに保存', desc: 'AIの答えをコピーしてから、振り分け窓口で「生成したテキストを取り込む」を押します。届いた「画像ネームの下書き」で「ファイルで保存」を押します。', done: sentOn, btn: { label: '振り分け窓口を開く ›', run: () => navigate('/inbox') } },
               ]
             : [
                 ...prep,

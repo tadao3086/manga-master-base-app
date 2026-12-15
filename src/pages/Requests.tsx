@@ -246,7 +246,7 @@ export function RequestEditor({ id }: { id: string }) {
           setTimeout(() => URL.revokeObjectURL(a.href), 10000);
         }
         await markSent(r.id, text, refVersionsOf(h));
-        toast(how === 'copy' ? 'コピーしました。AIに貼ってください。返事は振り分け窓口の📋で取り込めます' : '.md ファイルを保存しました。AIに渡してください');
+        toast(how === 'copy' ? 'コピーしました。AIに貼ってください。返事は振り分け窓口の「生成したテキストを取り込む」で取り込めます' : '.md ファイルを保存しました。AIに渡してください');
         reload();
       } catch {
         toast(how === 'copy' ? 'コピーできませんでした。全文を長押ししてコピーしてください' : '保存できませんでした', 'error');
@@ -271,7 +271,7 @@ export function RequestEditor({ id }: { id: string }) {
 
       {r.status === 'sent' && r.purpose === 'namecheck' && r.episodeId && (
         <Card title="届いた返事">
-          <p className="muted small">AIの返事を振り分け窓口の📋で取り込むと、チェック結果の画面で指摘ごとに採用・見送りを決められます。</p>
+          <p className="muted small">AIの返事を振り分け窓口の「生成したテキストを取り込む」で取り込むと、チェック結果の画面で指摘ごとに採用・見送りを決められます。</p>
           <button className="btn wide" onClick={() => navigate(`/episodes/${r.episodeId}/namecheck`)}>
             チェック結果を見る
           </button>
@@ -281,7 +281,7 @@ export function RequestEditor({ id }: { id: string }) {
       {r.status === 'sent' && r.purpose !== 'namecheck' && (
         <Card title="届いた返事と採用状況">
           {!data.out || (data.out.proposals.length === 0 && data.out.pending.length === 0) ? (
-            <p className="muted small">まだ届いていません。AIの答えを振り分け窓口の📋で取り込み、「案として登録」すると、ここに並びます。</p>
+            <p className="muted small">まだ届いていません。AIの答えを振り分け窓口の「生成したテキストを取り込む」で取り込み、「案として登録」すると、ここに並びます。</p>
           ) : (
             <>
               {data.out.pending.length > 0 && (
