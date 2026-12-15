@@ -2,7 +2,8 @@ import { DeviceSendCard } from './DeviceTransfer';
 import { WorkFileSendCard } from '../components/WorkFileTransfer';
 import { LITE } from '../lib/mode';
 import { useEffect, useRef, useState } from 'react';
-import { getWork, trashWork, updateWork } from '../db/repo';
+import { getWork, setWorkCover, trashWork, updateWork } from '../db/repo';
+import { prepareImage } from '../lib/prepareImage';
 import { createChapter, createEpisode, listChapters, listEpisodes, listWorkProposals, moveChapter, renameChapter, summarize, trashChapter } from '../db/manga';
 import type { Chapter, Episode, Proposal } from '../db/types';
 import { Modal } from '../components/ui';
@@ -113,6 +114,7 @@ function Editor({ initial }: { initial: Work }) {
             }}
           />
         </label>
+        <CoverField work={work} onChanged={setWork} />
         <div className="field">
           <span className="field-label">状態</span>
           <div className="seg" role="radiogroup" aria-label="状態">
@@ -386,6 +388,54 @@ function EpisodeRow({ ep, ps }: { ep: Episode; ps: Proposal[] }) {
         </span>
       </button>
     </li>
+  );
+}
+
+/** 作品の表紙画像（作品一覧に出す1枚・任意） */
+function CoverField({ work, onChanged }: { work: Work; onChanged: (w: Work) => void }) {
+  const url = useObjectUrl(work.cover);
+  const [busy, setBusy] = useState(false);
+  const run = async (f: () => Promise<Work>, msg: string) => {
+    setBusy(true);
+    try {
+      onChanged(await f());
+      toast(msg);
+    } catch (e) {
+      toast(String((e as Error).message), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="field">
+      <span className="field-label">表紙画像（作品一覧に出ます・任意）</span>
+      <div className="cover-field">
+        {work.cover && url ? <img className="cover-thumb" src={url} alt="表紙画像" /> : <span className="cover-thumb empty" aria-hidden>表紙なし</span>}
+        <div className="cover-btns">
+          <label className={busy ? 'btn small busy' : 'btn small'}>
+            {busy ? '保存しています…' : work.cover ? '画像を変える' : '画像を選ぶ'}
+            <input
+              className="visually-hidden"
+              type="file"
+              accept="image/*"
+              aria-label="表紙画像を選ぶ"
+              disabled={busy}
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (!f) return;
+                await run(async () => setWorkCover(work.id, await prepareImage(f)), '表紙画像を入れました');
+              }}
+            />
+          </label>
+          {work.cover && (
+            <button className="btn small" disabled={busy} onClick={() => run(() => setWorkCover(work.id, null), '表紙画像を外しました')}>
+              外す
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

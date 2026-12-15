@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createWork, listWorks } from '../db/repo';
-import { WORK_STATUS_LABEL } from '../db/types';
+import { WORK_STATUS_LABEL, type Work } from '../db/types';
+import { useObjectUrl } from '../components/slot';
 import { navigate } from '../lib/router';
 import { Card, fmtDate, toast, useAsync } from '../components/ui';
 import { WorkFileReceiveCard } from '../components/WorkFileTransfer';
@@ -47,17 +48,12 @@ export default function Works() {
       <Card title={`作品一覧${data ? `（${data.length}）` : ''}`}>
         {error && <p className="error">{error}</p>}
         {data && data.length === 0 && <p className="muted">まだ作品がありません。上の欄から登録できます。</p>}
+        {data && data.length > 0 && <p className="muted small">表紙画像は、作品を開いて「基本」の「表紙画像」から入れられます。</p>}
         {data && data.length > 0 && (
-          <ul className="list">
+          <ul className="work-grid">
             {data.map((w) => (
               <li key={w.id}>
-                <button className="list-btn" onClick={() => navigate(`/works/${w.id}`)}>
-                  <span className="list-main">
-                    <span className="list-title">{w.title}</span>
-                    <span className="list-sub">更新 {fmtDate(w.updatedAt)}</span>
-                  </span>
-                  <span className={`badge st-${w.status}`}>{WORK_STATUS_LABEL[w.status]}</span>
-                </button>
+                <WorkTile w={w} />
               </li>
             ))}
           </ul>
@@ -66,5 +62,20 @@ export default function Works() {
 
       {LITE && <WorkFileReceiveCard />}
     </div>
+  );
+}
+
+/** 作品一覧の1マス：表紙画像（無ければ作品名の文字）・作品名・状態・更新日 */
+function WorkTile({ w }: { w: Work }) {
+  const url = useObjectUrl(w.cover);
+  return (
+    <button className="work-tile" onClick={() => navigate(`/works/${w.id}`)}>
+      <span className="work-cover">
+        {w.cover && url ? <img src={url} alt="" /> : <span className="work-cover-empty">{w.title.slice(0, 1)}</span>}
+        <span className={`badge st-${w.status}`}>{WORK_STATUS_LABEL[w.status]}</span>
+      </span>
+      <span className="list-title">{w.title}</span>
+      <span className="list-sub">更新 {fmtDate(w.updatedAt)}</span>
+    </button>
   );
 }

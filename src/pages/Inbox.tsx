@@ -384,9 +384,6 @@ export default function Inbox() {
           {clipBusy ? '読み込み中…' : '📋 生成したテキストを取り込む'}
         </button>
         <div className="row-btns left">
-          <button className="btn" onClick={() => setPasting(true)}>
-            貼り付けて取り込む
-          </button>
           <button className="btn" onClick={() => fileRef.current?.click()}>
             ファイルを選ぶ
           </button>
@@ -400,7 +397,13 @@ export default function Inbox() {
         </p>
         <p className="field-label">使い方</p>
         <p className="muted small">
-          AIの答えをコピーしてから「生成したテキストを取り込む」を押すだけで受け取れます。コピーがうまくいかないときは「貼り付けて取り込む」、ファイル（.md・.txt・.json、まとめて選べます）なら「ファイルを選ぶ」を使います。原文はそのまま残します。
+          AIの答えをコピーしてから「生成したテキストを取り込む」を押すだけで受け取れます。ファイル（.md・.txt・.json、まとめて選べます）なら「ファイルを選ぶ」を使います。原文はそのまま残します。
+        </p>
+        <p className="muted small paste-spare">
+          iPhoneのSafariでは、アプリがコピーした内容を読めないことがあります。そのときの予備：{' '}
+          <button className="btn small" onClick={() => setPasting(true)}>
+            貼り付けて取り込む
+          </button>
         </p>
         <input
           ref={fileRef}

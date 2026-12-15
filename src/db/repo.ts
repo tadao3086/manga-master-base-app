@@ -1,5 +1,6 @@
 import { needsAction } from './inbox';
 import { db, newId, now } from './db';
+import type { StoredImage } from '../lib/storedImage';
 import { MAX_FINALART_PER_PAGE, type Decision, type Episode, type Proposal, type TrashItem, type Work, type WorkStatus } from './types';
 
 // ---------- 作品 ----------
@@ -27,6 +28,20 @@ export async function updateWork(id: string, patch: Partial<Pick<Work, 'title' |
   if (!cur) throw new Error('作品が見つかりません（削除された可能性があります）。');
   if (patch.title !== undefined && !patch.title.trim()) throw new Error('作品名は空にできません。');
   const next: Work = { ...cur, ...patch, title: (patch.title ?? cur.title).trim(), updatedAt: now() };
+  await tx.store.put(next);
+  await tx.done;
+  return next;
+}
+
+/** 表紙画像を付ける・変える（null で外す） */
+export async function setWorkCover(id: string, cover: StoredImage | null): Promise<Work> {
+  const d = await db();
+  const tx = d.transaction('works', 'readwrite');
+  const cur = (await tx.store.get(id)) as Work | undefined;
+  if (!cur) throw new Error('作品が見つかりません（削除された可能性があります）。');
+  const next: Work = { ...cur, updatedAt: now() };
+  if (cover) next.cover = cover;
+  else delete next.cover;
   await tx.store.put(next);
   await tx.done;
   return next;

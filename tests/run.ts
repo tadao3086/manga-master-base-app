@@ -2,7 +2,7 @@ import { addPageRef, deletePageRef, listPageRefs, updatePageRefMemo } from '../s
 // データ処理の自動テスト（架空のデータのみ使用）
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
-import { createWork, getWork, listTrash, listWorks, loadDashboard, purgeTrash, restoreTrash, trashWork, updateWork } from '../src/db/repo';
+import { createWork, getWork, listTrash, listWorks, loadDashboard, purgeTrash, restoreTrash, trashWork, updateWork, setWorkCover } from '../src/db/repo';
 import { db, resetConnection } from '../src/db/db';
 import { DATA_FORMAT_VERSION, STORES } from '../src/db/types';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -27,6 +27,7 @@ import { addMemory, listMemories, memoryFromInbox, setMemoryApproved, trashMemor
 import { addDecision, decisionCandidates, fileDecisionsFromInbox, listDecisions, setDecisionStatus, trashDecision, updateDecision } from '../src/db/decisions';
 import { makeDecisionRequest, splitReason } from '../src/lib/intake';
 import { diffLines, ensureOfficialFromAdopted, getOfficial, publishEpisode, restoreVersion, revisedSlots, saveOfficialEdit } from '../src/db/official';
+import { toStoredImage } from '../src/lib/storedImage';
 import { applyRestore, buildBackupZip, inspectBackup, readAllStores, recoveryInfo, restoreRecovery } from '../src/db/backup';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { CB_HANDOFF_BEGIN, CB_HANDOFF_END, deleteSnapshot, latestSnapshot, listSnapshots, parseCharacterBaseText, parseCharacterBaseZip, saveSnapshot } from '../src/db/charbase';
@@ -290,6 +291,24 @@ await t('バックアップ：全データ（画像・一時保管・キャラ�
   assert.equal(back.image!.type, 'image/png');
   const tr = (await listTrash()).find((x) => x.id === p2.id)!;
   assert.ok((tr.record as any).image.bytes instanceof ArrayBuffer && (tr.record as any).image.size > 0, '一時保管の中の画像も戻る（元のデータのまま）');
+});
+
+await t('表紙画像：作品に付けて・外せて、バックアップから元どおりに戻る（無い作品もそのまま読める）', async () => {
+  const w = await createWork('表紙テスト作品');
+  const cover = await toStoredImage(new Blob([new Uint8Array([255, 216, 255, 9, 8])], { type: 'image/jpeg' }));
+  await setWorkCover(w.id, cover);
+  const plain = await createWork('表紙なし作品');
+  const plan = await inspectBackup((await buildBackupZip()).blob);
+  await applyRestore(plan, 'replace');
+  const back = (await listWorks()).find((x) => x.id === w.id)!;
+  assert.deepEqual([...new Uint8Array(back.cover!.bytes)], [255, 216, 255, 9, 8]);
+  assert.equal(back.cover!.type, 'image/jpeg');
+  assert.equal((await listWorks()).find((x) => x.id === plain.id)!.cover, undefined);
+  const off = await setWorkCover(w.id, null);
+  assert.equal(off.cover, undefined);
+  assert.ok(!('cover' in (await getWork(w.id))!), '外すと表紙の項目ごと消える');
+  await trashWork(w.id);
+  await trashWork(plain.id);
 });
 
 await t('バックアップ：入れ替える前に戻せる', async () => {

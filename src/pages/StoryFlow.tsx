@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { getWork } from '../db/repo';
-import { MAX_IMAGE_BYTES, listChapters, listEpisodes, listWorkProposals, summarize, updateEpisode } from '../db/manga';
-import { shrinkImage } from '../lib/shrink';
-import { toStoredImage, type StoredImage } from '../lib/storedImage';
+import { listChapters, listEpisodes, listWorkProposals, summarize, updateEpisode } from '../db/manga';
+import { prepareImage } from '../lib/prepareImage';
 import { getOfficial } from '../db/official';
 import { listForeshadows } from '../db/story';
 import type { Episode, Foreshadow } from '../db/types';
@@ -18,14 +17,6 @@ function loadView(): FlowView {
   } catch {
     return 'text';
   }
-}
-
-/** 選んだ画像を縮めて、端末に保存できる形にする（長い辺1600px） */
-async function prepareImage(f: File): Promise<StoredImage> {
-  if (!f.type.startsWith('image/')) throw new Error('画像ファイルを選んでください。');
-  if (f.size > MAX_IMAGE_BYTES) throw new Error('画像が大きすぎます（20MBまで）。');
-  const r = await shrinkImage(f, 1600);
-  return toStoredImage(r.blob);
 }
 
 /** ストーリー本文の冒頭（あらすじが無いときの代わり） */
