@@ -44,8 +44,6 @@ export default function Works() {
         <p className="muted small">登録したら、次に話（第1話など）とページ数を決めます。</p>
       </Card>
 
-      {LITE && <WorkFileReceiveCard />}
-
       <Card title={`作品一覧${data ? `（${data.length}）` : ''}`}>
         {error && <p className="error">{error}</p>}
         {data && data.length === 0 && <p className="muted">まだ作品がありません。上の欄から登録できます。</p>}
@@ -65,6 +63,8 @@ export default function Works() {
           </ul>
         )}
       </Card>
+
+      {LITE && <WorkFileReceiveCard />}
     </div>
   );
 }

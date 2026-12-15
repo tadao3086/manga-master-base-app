@@ -1,6 +1,7 @@
 // 「次の一歩」：話の進み具合（ストーリー → テキストネーム → 画像ネーム → 完成原稿）と、次にやることへの近道
 // ・話の画面、作品の画面、ホームで同じ形を使う
 // ・「次にやること」は、まだ正式版（採用）がない最初の所
+import { markWriteNow } from '../lib/writeNow';
 import { useState } from 'react';
 import { aiFreshness, shareWork } from '../db/aiLink';
 import { LITE } from '../lib/mode';
@@ -144,6 +145,8 @@ interface GStep {
   /** 出さない（必要なときだけ出す手順） */
   hide?: boolean;
   btn?: { label: string; run: () => void; primary?: boolean };
+  /** 2つ目のボタン（ストーリーの「自由に入力する」） */
+  btn2?: { label: string; run: () => void };
 }
 
 async function copy(text: string) {
@@ -182,6 +185,8 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
   const pendingOf = (k: string) => inboxOf(k).filter((x) => x.status === 'pending');
   const ask = askText(workTitle, ep, next);
   const openSlot = () => navigate(stepPath(ep, next));
+  // ストーリーを自分で書く：ストーリーの画面を、書ける状態で開く
+  const writeSelf = { label: '✏️ 自由に入力する', run: () => (markWriteNow(ep.id, 'story', null), navigate(stepPath(ep, next))) };
 
   const update = async () => {
     setBusy(true);
@@ -211,13 +216,13 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
     steps = LITE
       ? [
           // 手軽コース：AIは振り分け窓口へ直接出せないので、依頼文を作ってAIに貼り、答えをコピーして振り分け窓口で取り込む
-          { title: 'AIへの依頼文を作る', desc: `${what}の依頼文（引き継ぎ資料つき）ができます。開いた画面の下の「プロンプトをコピー」を押します。`, done: arrived, btn: { label: '依頼文を作る ›', run: () => openRequest(ep, k, k === 'story' ? null : next.page), primary: true } },
+          { title: 'AIへの依頼文を作る', desc: `${what}の依頼文（引き継ぎ資料つき）ができます。開いた画面の下の「プロンプトをコピー」を押します。${k === 'story' ? '自分で書くときは「自由に入力する」を押します。' : ''}`, done: arrived, btn: { label: '依頼文を作る ›', run: () => openRequest(ep, k, k === 'story' ? null : next.page), primary: true }, btn2: k === 'story' ? writeSelf : undefined },
           { title: 'AIに貼って送る', desc: 'Claude や ChatGPT など、ふだん使っているAIに貼って送ります。', done: arrived ? true : null },
           { title: '答えをコピーして、振り分け窓口で取り込む', desc: 'AIの答えをコピーしてから、下のメニューの振り分け窓口で「生成したテキストを取り込む」を押し、案として登録します。', done: pendingOf(k).length === 0 && arrived, btn: { label: '振り分け窓口を開く ›', run: () => navigate('/inbox') } },
         ]
       : [
       ...prep,
-      { title: 'Claudeに頼む', desc: `頼む文：${ask}`, done: arrived, btn: ask ? { label: '頼む文をコピー', run: () => copy(ask) } : undefined },
+      { title: 'Claudeに頼む', desc: `頼む文：${ask}${k === 'story' ? '（自分で書くときは「自由に入力する」）' : ''}`, done: arrived, btn: ask ? { label: '頼む文をコピー', run: () => copy(ask) } : undefined, btn2: k === 'story' ? writeSelf : undefined },
       { title: '振り分け窓口で読んで、案として登録', desc: '届くと、下のメニューの振り分け窓口に数字が出ます。', done: pendingOf(k).length === 0 && arrived, btn: { label: '振り分け窓口を開く ›', run: () => navigate('/inbox') } },
         ];
     steps = [
@@ -286,10 +291,19 @@ function Guide({ ep, next, workTitle, proposals, onImport, onAiUpdated, tick, li
                 {state === 'now' && <span className="visually-hidden">（いまここ）</span>}
               </span>
               {s.desc && state !== 'done' && <span className="guide-desc">{s.desc}</span>}
-              {s.btn && state !== 'done' && (
-                <button className={state === 'now' && s.btn.primary ? 'btn primary guide-btn' : 'btn small guide-btn'} disabled={busy} onClick={s.btn.run}>
-                  {s.btn.label}
-                </button>
+              {(s.btn || s.btn2) && state !== 'done' && (
+                <span className="guide-btns">
+                  {s.btn && (
+                    <button className={state === 'now' && s.btn.primary ? 'btn primary guide-btn' : 'btn small guide-btn'} disabled={busy} onClick={s.btn.run}>
+                      {s.btn.label}
+                    </button>
+                  )}
+                  {s.btn2 && (
+                    <button className={state === 'now' ? 'btn guide-btn' : 'btn small guide-btn'} disabled={busy} onClick={s.btn2.run}>
+                      {s.btn2.label}
+                    </button>
+                  )}
+                </span>
               )}
             </span>
           </li>

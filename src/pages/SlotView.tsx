@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { takeWriteNow } from '../lib/writeNow';
 import { MAX_IMAGE_BYTES, addProposal, getEpisode, listAdoptions, listProposals, setProposalStatus, trashProposal, updateProposalMemo } from '../db/manga';
 import { AI_LIST, KIND_LABEL, PSTATUS_LABEL, type Proposal, type ProposalKind, type ProposalStatus } from '../db/types';
 import { navigate } from '../lib/router';
@@ -485,7 +486,8 @@ function OfficialCard({
   onOpenImage: (p: Proposal) => void;
 }) {
   const cur = view.current;
-  const [editing, setEditing] = useState(false);
+  // 次の一歩の「自由に入力する」から来たときは、すぐ書ける状態で開く
+  const [editing, setEditing] = useState(() => takeWriteNow(episodeId, kind, page));
   const [text, setText] = useState(cur?.content ?? '');
   const [state, setState] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved');
   const [history, setHistory] = useState(false);

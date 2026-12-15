@@ -457,10 +457,10 @@ export function StoryLinks({ workId }: { workId: string }) {
   const undecided = data?.ds.filter((x) => x.status === 'open').length ?? 0;
   const next = data?.ds.filter((x) => x.status === 'next').length ?? 0;
   return (
-    <Card title="物語の管理">
+    <Card>
       <div className="story-links">
         <button className="slot-row" onClick={() => navigate(`/works/${workId}/flow`)}>
-          <span className="slot-name">物語の流れ</span>
+          <span className="slot-name">あらすじ</span>
           <span className="chip chip-none">第1話から通して読む</span>
           <span className="chev" aria-hidden>
             ›

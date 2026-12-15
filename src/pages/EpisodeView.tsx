@@ -329,7 +329,7 @@ function EpisodeSettings({ ep, onClose, onSaved }: { ep: Episode; onClose: () =>
       <label className="field">
         <span className="field-label">ひとことあらすじ（任意・2〜3行）</span>
         <textarea className="input textarea" rows={3} value={synopsis} onChange={(e) => setSynopsis(e.target.value)} />
-        <span className="muted small">作品の画面の「物語の流れ」に、第1話から順に並びます。</span>
+        <span className="muted small">作品の画面の「あらすじ」に、第1話から順に並びます。</span>
       </label>
       <label className="check">
         <input type="checkbox" checked={climax} onChange={(e) => setClimax(e.target.checked)} />

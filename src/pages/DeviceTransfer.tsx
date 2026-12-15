@@ -54,27 +54,27 @@ export function useDeviceGroups(tick = 0) {
   return { groups, arrived, error, reload: () => setN((x) => x + 1) };
 }
 
-/** ホームのお知らせ：ほかの端末から作品が届いている */
+/** ホームのお知らせ：他の端末から作品が届いている */
 export function DeviceArrivedNotice() {
   const { arrived } = useDeviceGroups();
   if (!arrived.length) return null;
   const g = arrived[0];
   return (
     <button className="notice arrived-notice" onClick={() => navigate('/devices')}>
-      📲 {arrived.length === 1 ? `${g.deviceName}から作品「${g.workTitle}」が届いています。` : `ほかの端末から作品が${arrived.length}件届いています。`}受け取る ›
+      📲 {arrived.length === 1 ? `${g.deviceName}から作品「${g.workTitle}」が届いています。` : `他の端末から作品が${arrived.length}件届いています。`}受け取る ›
     </button>
   );
 }
 
-/** 作品の画面：この作品をもう一方の端末へ送る */
+/** 作品の画面：この作品を他の端末へ送る */
 export function DeviceSendCard({ workId, workTitle }: { workId: string; workTitle: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const me = thisDevice();
   return (
-    <Card title="ほかの端末へ送る">
+    <Card title="他の端末へ送る">
       <p className="muted small">
-        この作品を、同じパスワードでログインしているもう一方の端末（iPhone・Mac など）へ送ります。相手の端末でアプリを開くと、ホームに「作品が届いています」と出ます。
+        この作品を、同じパスワードでログインしている他の端末（iPhone・Mac など）へ送ります。相手の端末でアプリを開くと、ホームに「作品が届いています」と出ます。
         <b>{KEEP_DAYS}日以内</b>に受け取ってください（過ぎると消えます）。相手の端末の電源は切れていても大丈夫です。
       </p>
       <button
@@ -99,7 +99,7 @@ export function DeviceSendCard({ workId, workTitle }: { workId: string; workTitl
       <span className="muted small">いまの端末：{me.name}</span>
       {done && (
         <p className="ok-text small">
-          ✓ 送りました。もう一方の端末でMANGA MASTER BASEを開いて、ホームの「作品が届いています」から受け取ってください。
+          ✓ 送りました。他の端末でMANGA MASTER BASEを開いて、ホームの「作品が届いています」から受け取ってください。
         </p>
       )}
       <button className="link-btn" onClick={() => navigate('/devices')}>
@@ -109,7 +109,7 @@ export function DeviceSendCard({ workId, workTitle }: { workId: string; workTitl
   );
 }
 
-/** 画面：ほかの端末との送り・受け取り */
+/** 画面：他の端末との送り・受け取り */
 export default function DeviceTransferPage() {
   const { groups, error, reload } = useDeviceGroups();
   const [busy, setBusy] = useState<string | null>(null);
@@ -150,11 +150,11 @@ export default function DeviceTransferPage() {
   return (
     <div className="stack">
       <p className="muted small">
-        いまの端末：<b>{me.name}</b>。作品は端末ごとに保存されています。もう一方の端末へは、作品の画面の「ほかの端末へ送る」で送れます。届いたものは{KEEP_DAYS}日たつと消えます。
+        いまの端末：<b>{me.name}</b>。作品は端末ごとに保存されています。他の端末へは、作品の画面の「他の端末へ送る」で送れます。届いたものは{KEEP_DAYS}日たつと消えます。
       </p>
       {error && <p className="error">{error}</p>}
 
-      <Card title="ほかの端末から届いた作品">
+      <Card title="他の端末から届いた作品">
         {arrived.length === 0 ? (
           <p className="muted">届いている作品はありません。</p>
         ) : (
@@ -214,7 +214,7 @@ export default function DeviceTransferPage() {
                 </li>
               ))}
             </ul>
-            <p className="muted small">もう一方の端末で受け取ると、ここから消えます。</p>
+            <p className="muted small">他の端末で受け取ると、ここから消えます。</p>
           </>
         )}
       </Card>

@@ -171,7 +171,7 @@ for (const [label, width, height] of [
   ok(true, '帯のボタンで、次の作業の画面（1ページのテキストネーム）が開く');
   await page.goto(`${BASE}/works/${workId}`);
   await page.locator('.next-step-bar').getByText('第1話：次は テキストネーム（0/8ページ済み）').waitFor();
-  ok(true, '作品の画面：一番上に次の一歩');
+  ok(true, '作品の画面：基本の中に進捗状況（次の一歩）');
   await page.screenshot({ path: `${OUT}/${label.replace(/\s/g, '')}-next-work.png` });
   await page.goto(`${BASE}/`);
   await page.locator('.next-home', { hasText: '使い方マンガ' }).getByText('第1話：次は テキストネーム（0/8ページ済み）').waitFor();

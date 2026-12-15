@@ -37,7 +37,9 @@ ok((await p.locator('section.official').getByText('古い版で採用したテ�
 ok((await p.locator('section.prop-adopted').count()) === 1, '案の採用状態もそのまま');
 await p.goto(B + '/works');
 await p.getByText('移行確認作品').click();
-ok((await p.getByLabel('テーマ').inputValue()) === '移行テーマ', '作品の設計もそのまま');
+await p.evaluate(() => localStorage.setItem('mmb:fold:work:作品の設計', '1'));
+await p.reload();
+ok((await p.getByLabel('伝えたいこと').inputValue()) === '移行テーマ', '作品の設計もそのまま');
 await new Promise((r) => srv.httpServer.close(r));
 await ctx.close();
 console.log(fail ? `失敗 ${fail}` : 'すべて成功');

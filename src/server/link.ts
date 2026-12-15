@@ -143,7 +143,7 @@ async function putItem(db: D1Like, dir: BoxDir, input: unknown, fromCode: string
   const device = dir === 'mmb_device' || dir === 'blocking_device' || dir === 'cb_device';
   if (st.n >= (device ? DEVICE_MAX_ITEMS : LINK_MAX_ITEMS)) return json({ ok: false, error: '受け渡し箱がいっぱいです。先に受け取ってください。' }, 409);
   if (device && st.total + size > DEVICE_MAX_TOTAL)
-    return json({ ok: false, error: '受け渡し箱がいっぱいです（大きな作品が受け取られずに残っています）。先にもう一方の端末で受け取るか、送ったものを取り消してください。' }, 409);
+    return json({ ok: false, error: '受け渡し箱がいっぱいです（大きな作品が受け取られずに残っています）。先に他の端末で受け取るか、送ったものを取り消してください。' }, 409);
   const id = newId('box');
   await db
     .prepare('INSERT INTO link_box (id, owner, dir, title, meta, body, size, from_code, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
