@@ -11,7 +11,7 @@ import { SlotChip } from '../components/slot';
 import CastCard from './CastCard';
 import WorkAiCard from '../components/WorkAiCard';
 import { NextStepCard, StepBars, progressOf } from '../components/NextStep';
-import { StoryLinks } from './StoryPages';
+import { CheckLinkCard, StoryLinks } from './StoryPages';
 import { WORK_STATUS_LABEL, type Work, type WorkStatus } from '../db/types';
 import { navigate } from '../lib/router';
 import { Card, Confirm, FoldContext, GrowTextarea, fmtDate, toast, useAsync } from '../components/ui';
@@ -176,6 +176,8 @@ function Editor({ initial }: { initial: Work }) {
 
       {/* 手軽コースはサーバーの受け渡し箱が無いので、ファイルで運ぶ */}
       {LITE ? <WorkFileSendCard workId={work.id} /> : <DeviceSendCard workId={work.id} workTitle={work.title} />}
+
+      <CheckLinkCard workId={work.id} />
 
       <WorkAiCard workId={work.id} />
 

@@ -76,7 +76,7 @@ for (const [label, width, height] of [
   // 作品の画面の枠は、最初は「基本」だけ開いている。以降のテストのため、全部の枠を開いた状態にしておく
   ok((await page.getByRole('button', { name: '作品の設計' }).getAttribute('aria-expanded')) === 'false', '作品の設計は最初はたたんである');
   ok((await page.getByRole('button', { name: '基本' }).getAttribute('aria-expanded')) === 'true', '基本は最初から開いている');
-  await page.evaluate(() => { for (const k of ['登場キャラ', '作品の設計', '話', 'AIに見せる', '他の端末へ移す', '他の端末へ送る', '削除']) localStorage.setItem('mmb:fold:work:' + k, '1'); });
+  await page.evaluate(() => { for (const k of ['登場キャラ', '作品の設計', '話', 'AIに見せる', '他の端末へ移す', '他の端末へ送る', '整合性チェック', '削除']) localStorage.setItem('mmb:fold:work:' + k, '1'); });
   await page.reload();
   await page.getByText('✓ 保存済み').waitFor();
   await page.getByRole('radio', { name: '制作中' }).click();
@@ -668,7 +668,7 @@ for (const [label, width, height] of [
 
   // 整合性チェック
   await page.goto(`${BASE}/works/${wid.w}`);
-  await page.getByRole('button', { name: /整合性チェック/ }).click();
+  await page.getByRole('button', { name: /整合性チェック 要確認/ }).click();
   await page.getByText('アプリが調べたこと').waitFor();
   await noOverflow(page, '整合性チェック');
   await page.screenshot({ path: `${OUT}/${tag}-29-check.png`, fullPage: true });

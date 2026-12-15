@@ -438,11 +438,28 @@ function TimelineEditor({
   );
 }
 
+/** 作品の画面の「他の端末へ移す」の下に置く、整合性チェックの入口 */
+export function CheckLinkCard({ workId }: { workId: string }) {
+  const { data } = useAsync(async () => (await checkWork(workId)).filter((i) => i.level === 'warn').length, [workId]);
+  return (
+    <Card title="整合性チェック">
+      <div className="story-links">
+        <button className="slot-row" onClick={() => navigate(`/works/${workId}/check`)}>
+          <span className="slot-name">整合性チェック</span>
+          <span className={data ? 'chip chip-considering' : 'chip chip-none'}>{data ? `要確認 ${data}` : '要確認なし'}</span>
+          <span className="chev" aria-hidden>
+            ›
+          </span>
+        </button>
+      </div>
+    </Card>
+  );
+}
+
 /** 作品画面に置く入口（件数つき） */
 export function StoryLinks({ workId }: { workId: string }) {
   const { data } = useAsync(async () => {
     const mems = await listMemories(workId);
-    const issues = await checkWork(workId);
     return {
       fs: await listForeshadows(workId),
       tl: await listTimeline(workId),
@@ -450,7 +467,6 @@ export function StoryLinks({ workId }: { workId: string }) {
       mems: mems.length,
       waiting: mems.filter((m) => !m.approved).length,
       rules: (await listRules(workId)).length,
-      warn: issues.filter((i) => i.level === 'warn').length,
     };
   }, [workId]);
   const open = data?.fs.filter((f) => f.status === 'planned' || f.status === 'planted').length ?? 0;
@@ -477,13 +493,6 @@ export function StoryLinks({ workId }: { workId: string }) {
             </span>
           </button>
         )}
-        <button className="slot-row" onClick={() => navigate(`/works/${workId}/check`)}>
-          <span className="slot-name">整合性チェック</span>
-          <span className={data?.warn ? 'chip chip-considering' : 'chip chip-none'}>{data?.warn ? `要確認 ${data.warn}` : '要確認なし'}</span>
-          <span className="chev" aria-hidden>
-            ›
-          </span>
-        </button>
         {SHOW_DECISIONS_AND_MEMORY && (
           <button className="slot-row" onClick={() => navigate(`/works/${workId}/memory`)}>
             <span className="slot-name">制作記憶</span>
