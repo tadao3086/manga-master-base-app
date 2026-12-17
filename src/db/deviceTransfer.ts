@@ -4,6 +4,7 @@
 // ・箱に入れたものは、受け取ったら消える。受け取らなくても7日で自動で消える（作品の保管場所にはしない）
 // ・受け取る側に同じ作品があるときは、そのたびに「上書き」か「別の作品として追加」かを本人に聞く
 // ・上書きの前には、その時点の全データを控え（設定 →「入れ替え前に戻す」）に残す
+import { LITE } from '../lib/mode';
 import { db, newId, now } from './db';
 import { STORES, type StoreName } from './types';
 import { buildBackupZip, inspectBackup, type RestorePlan } from './backup';
@@ -178,6 +179,8 @@ export async function removeItem(id: string): Promise<void> {
 }
 
 export async function listDeviceItems(): Promise<DeviceItem[]> {
+  // 手軽コースには受け渡し箱がないので、サーバーに聞かない（文は src/worker.ts と同じ）
+  if (LITE) throw new Error('手軽コースでは使えません（サーバーの機能は、しっかりコースだけです）。');
   const r = await call<{ items?: DeviceItem[] }>('/api/link/device/items');
   return r.items ?? [];
 }

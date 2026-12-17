@@ -1,8 +1,9 @@
 // ログインの確認とログアウト（ログインの判定そのものはサーバー＝src/worker.ts が行う）
+import { LITE } from './mode';
 
 /** オンラインのとき、ログインが切れていたらログイン画面へ。オフラインなら端末内のデータでそのまま使える */
 export async function checkSession(): Promise<void> {
-  if (!navigator.onLine) return;
+  if (LITE || !navigator.onLine) return; // 手軽コースはログインがないので、サーバーに聞かない
   try {
     const r = await fetch('/api/session', { cache: 'no-store', credentials: 'same-origin' });
     if (r.status === 401) location.replace(`/login?next=${encodeURIComponent(location.pathname)}`);
