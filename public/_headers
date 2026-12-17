@@ -1,0 +1,7 @@
+# Worker を通さずに配るファイル（アプリの部品・アイコン・見本の絵）に付ける安全用の設定。
+# 画面（HTML）と /api/ などには src/worker.ts の SECURITY_HEADERS が付く。中身をそろえること
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow

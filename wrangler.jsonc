@@ -6,8 +6,28 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    // 画面・ファイルを返す前に、必ず Worker でログインを確かめる
-    "run_worker_first": true
+    // 画面（HTML）と /api/ などは、必ず Worker を通してログインを確かめる。
+    // 「!」の付いた行は、アプリの部品・アイコン・見本の絵だけ（作品データは入っていない）。Worker を通さずに配り、
+    // 無料プランの「1日10万回」を使わない。画面・/api/・/login・/mcp・/link/ を「!」に足さないこと（ログインの確認が抜ける）。
+    // 付ける安全用の設定は public/_headers。決まりは tests/worker.ts で確かめている
+    "run_worker_first": [
+      "/*",
+      "!/assets/*",
+      "!/puppets/puppetman.jpg",
+      "!/puppets/puppetman-girl.jpg",
+      "!/samples/sample-tsukuru-name.png",
+      "!/samples/sample-tsukuru-result.jpg",
+      "!/workbox-*.js",
+      "!/sw.js",
+      "!/registerSW.js",
+      "!/version.json",
+      "!/manifest.webmanifest",
+      "!/favicon.png",
+      "!/apple-touch-icon-v2.png",
+      "!/icon-192.png",
+      "!/icon-512-v2.png",
+      "!/icon-maskable-512.png"
+    ]
   },
   // パスワードは Secret「APP_PASSWORD」。「Deploy to Cloudflare」の準備画面で、使う人が自分で決める（ここには書かない）。
   // AIとの直接連携・受け渡し箱の置き場：D1。ID を書かないので、ボタンを押した人のアカウントに新しく作られる。

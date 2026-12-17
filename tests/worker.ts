@@ -1,5 +1,6 @@
 // ログイン（Cloudflare Worker）の自動テスト。架空のパスワードのみ使用
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { fakeD1 } from './fakeD1';
 import worker, { isPublic, makeToken, verifyToken } from '../src/worker';
 import * as mod from '../src/worker';
@@ -133,5 +134,21 @@ await t('ログアウトでログインの印を消す', async () => {
   const r = await worker.fetch(new Request(`${B}/api/logout`, { method: 'POST' }), env);
   assert.equal(r.status, 303);
   assert.match(r.headers.get('Set-Cookie')!, /Max-Age=0/);
+});
+await t('Worker を通さずに配るのは、作品データの入っていない部品と、実在する画像だけ', async () => {
+  const text = readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, '');
+  const rules = (JSON.parse(text) as { assets: { run_worker_first: string[] } }).assets.run_worker_first;
+  assert.ok(rules.includes('/*'), '画面は、必ず Worker を通す');
+  const skip = rules.filter((r) => r.startsWith('!')).map((r) => r.slice(1));
+  assert.equal(skip.length + 1, rules.length);
+  for (const p of skip) {
+    if (p === '/assets/*' || p === '/workbox-*.js') continue;
+    assert.ok(!p.includes('*'), `${p}：まとめて指定しない`);
+    assert.ok(isPublic(p) || existsSync(`public${p}`), `${p}：部品か、実在する画像だけ`);
+    assert.ok(!/^\/(api|login|mcp|link|index)/.test(p), p);
+  }
+  const headers = readFileSync('public/_headers', 'utf8');
+  const page = await worker.fetch(new Request(`${B}/login`), env);
+  for (const k of ['X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy', 'X-Robots-Tag']) assert.ok(headers.includes(`${k}: ${page.headers.get(k)}`), `${k} が画面とそろっている`);
 });
 console.log(`\n${passed} 件成功${process.exitCode ? '（失敗あり）' : ''}`);

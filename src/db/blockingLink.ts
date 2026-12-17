@@ -1,4 +1,5 @@
 // MANGA BLOCKING との連携：アプリ（本人）からサーバーの受け渡し箱への操作
+import { LITE } from '../lib/mode';
 import { parseReturnFile, type ReturnFile } from '../lib/nameReturn';
 export interface LinkItem {
   id: string;
@@ -30,6 +31,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export async function linkStatus(): Promise<LinkStatus> {
+  // 手軽コースには受け渡し箱がないので、サーバーに聞かない（答えは src/worker.ts と同じ）
+  if (LITE) return { ready: false, keepDays: 7, codes: [], waiting: [], arrived: [] };
   let r: Response;
   try {
     r = await fetch('/api/link/status', { credentials: 'same-origin' });

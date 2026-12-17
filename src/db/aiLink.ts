@@ -1,4 +1,5 @@
 // AIとの直接連携：アプリ（本人）からサーバーへの操作。作品の写しを置くのは、本人が選んだ作品だけ
+import { LITE } from '../lib/mode';
 import { buildBundle } from './bundle';
 import { bundleFingerprint } from '../lib/bundle';
 import { ingest } from './inbox';
@@ -27,6 +28,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export async function aiStatus(): Promise<AiStatus> {
+  // 手軽コースには直接連携がないので、サーバーに聞かない（答えは src/worker.ts と同じ）
+  if (LITE) return { ok: true, ready: false, bundles: [], tokens: [], inbox: 0 };
   let r: Response;
   try {
     r = await fetch('/api/ai/status', { credentials: 'same-origin' });
