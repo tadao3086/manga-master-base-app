@@ -1,5 +1,5 @@
 // アプリのバージョン（画面に表示して「古い版のまま」かを確認できるようにする）
-export const APP_VERSION = '1.1.2';
+export const APP_VERSION = '1.37.0';
 
 /** 保存形式のバージョン。形式を変えたら上げて migrate.ts に変換処理を足す */
 export const SCHEMA_VERSION = 2;

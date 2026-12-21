@@ -10,6 +10,8 @@ import { diffLines, getOfficial, isPartial, restoreVersion, saveOfficialEdit, ty
 import { CompareModal, MergeEditor, makeSources, type MergeStart } from './Compare';
 import { REASON_LABEL, type Manuscript } from '../db/types';
 import { createRequest } from '../db/requests';
+import { EnshutsuSheet } from '../components/EnshutsuSheet';
+import { insertEnshutsu, panelAt, type PanelSpot } from '../lib/enshutsu';
 
 /** ページの中の切り替え：テキストネーム／画像ネーム／完成原稿 */
 export function KindTabs({ episodeId, page, kind }: { episodeId: string; page: number; kind: ProposalKind }) {
@@ -495,6 +497,23 @@ function OfficialCard({
   const timer = useRef<number>();
   const latest = useRef(text);
   const base = useRef<string | null>(cur?.id ?? null); // 書き始めたときの正式版（別の画面で変わったら気づけるように）
+  const area = useRef<HTMLTextAreaElement>(null);
+  const caret = useRef(0); // 最後にカーソルがあったところ（ボタンを押すと文の欄から離れるので覚えておく）
+  const [spot, setSpot] = useState<PanelSpot | null>(null);
+  const putEnshutsu = (en: string | null, sfx: string | null) => {
+    const r = insertEnshutsu(latest.current, caret.current, en, sfx);
+    setText(r.text);
+    latest.current = r.text;
+    caret.current = r.cursor;
+    setSpot(null);
+    setState('dirty');
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(save, 600);
+    requestAnimationFrame(() => {
+      const ta = area.current;
+      if (ta) ta.setSelectionRange(r.cursor, r.cursor);
+    });
+  };
   const src = cur?.sourceProposalId ? proposals.find((p) => p.id === cur.sourceProposalId) : undefined;
   const changedSincePublish = view.isPublished && view.publishedVersion && cur && view.publishedVersion.id !== cur.id;
 
@@ -583,12 +602,33 @@ function OfficialCard({
       {editing && (
         <div className="official-edit">
           {view.isPublished && <p className="muted small">この話は公開済みです。直すと「改稿」として新しい版になり、公開した版はそのまま残ります。</p>}
+          {kind === 'textname' && (
+            <button
+              type="button"
+              className="btn wide en-open"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const ta = area.current;
+                if (ta && document.activeElement === ta) {
+                  caret.current = ta.selectionStart;
+                  ta.blur(); // キーボードを閉じてシートを見やすく
+                }
+                setSpot(panelAt(latest.current, caret.current));
+              }}
+            >
+              ＋ 演出を入れる
+            </button>
+          )}
+          {kind === 'textname' && <p className="muted small en-hint">文の中のコマをタップしてから押すと、そのコマに「演出：」「擬音：」の行が入ります。</p>}
           <textarea
+            ref={area}
             className="input textarea official-text"
             rows={12}
             value={text}
             aria-label="正式版の本文"
+            onSelect={(e) => (caret.current = e.currentTarget.selectionStart)}
             onChange={(e) => {
+              caret.current = e.target.selectionStart;
               setText(e.target.value);
               latest.current = e.target.value;
               setState('dirty');
@@ -619,6 +659,7 @@ function OfficialCard({
           版の履歴（{view.versions.length}）
         </button>
       )}
+      {spot && <EnshutsuSheet spot={spot} onClose={() => setSpot(null)} onPut={putEnshutsu} />}
       {history && <VersionHistory view={view} onClose={() => setHistory(false)} onRestored={() => (setHistory(false), onChanged())} />}
     </section>
   );

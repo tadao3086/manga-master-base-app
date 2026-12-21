@@ -281,6 +281,47 @@ export const POSES: PosePreset[] = [
     side: { shoulderL: -48, elbowL: -14, shoulderR: 52, elbowR: 18, hipL: 3, kneeL: -3, hipR: -3, kneeR: -2 },
     front: { shoulderL: 62, elbowL: 20, shoulderR: -62, elbowR: -20 },
   },
+  // 1.5.0 で追加（チュートリアルの見本・日常でよく使うもの）
+  {
+    id: 'point-self', name: '自分を指さす', category: 'gesture',
+    side: { ...SIDE_STAND, torso: -6, shoulderR: 40, elbowR: 128 },
+    front: { shoulderL: -28, elbowL: -122 },
+  },
+  {
+    id: 'show-phone', name: 'スマホを見せる', category: 'gesture',
+    side: { ...SIDE_STAND, shoulderR: 72, elbowR: 28 },
+    front: { shoulderL: 62, elbowL: 30 },
+  },
+  {
+    id: 'peek', name: 'のぞきこむ', category: 'stand',
+    side: { torso: 28, neck: 18, shoulderL: -61, elbowL: 101, shoulderR: -58, elbowR: 102, hipL: -6, kneeL: -3, hipR: -10, kneeR: -2 },
+    front: { torsoLen: 0.85, neck: 0, shoulderL: 5, elbowL: -6, shoulderR: -5, elbowR: 6 },
+  },
+  {
+    id: 'peace', name: 'ピース', category: 'gesture',
+    side: { ...SIDE_STAND, shoulderR: 104, elbowR: 112 },
+    front: { shoulderL: 118, elbowL: 98 },
+  },
+  {
+    id: 'ta-da', name: 'じゃーん（両手で見せる）', category: 'gesture',
+    side: { ...SIDE_STAND, shoulderL: 98, elbowL: 18, shoulderR: 104, elbowR: 18 },
+    front: { shoulderL: 12, elbowL: -150, shoulderR: -12, elbowR: 150 },
+  },
+  {
+    id: 'scratch-cheek', name: '照れて頬をかく', category: 'gesture',
+    side: { ...SIDE_STAND, neck: 10, shoulderR: 86, elbowR: 148 },
+    front: { shoulderL: 22, elbowL: 150 },
+  },
+  {
+    id: 'wipe-tears', name: '涙をぬぐう', category: 'gesture',
+    side: { ...SIDE_STAND, neck: 18, shoulderR: 92, elbowR: 150 },
+    front: { neck: 0, shoulderL: -58, elbowL: -150 },
+  },
+  {
+    id: 'offer-hand', name: '手を差し出す', category: 'stand',
+    side: { ...SIDE_STAND, shoulderR: 62, elbowR: 8 },
+    front: { shoulderL: 52, elbowL: 6 },
+  },
 ];
 
 export function poseById(id: string) {
