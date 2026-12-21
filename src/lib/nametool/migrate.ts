@@ -27,6 +27,11 @@ const steps: Record<number, Step> = {
 export function migrateProject(raw: unknown): ProjectDoc {
   if (!raw || typeof raw !== 'object') throw new ImportError('ファイルの中身が読み取れませんでした。');
   let doc = raw as Record<string, unknown>;
+  // MANGA MASTER BASE とやり取りするファイルを、まちがってここで開いたとき
+  if (doc.format === 'mmb-name-return')
+    throw new ImportError('これは「MANGA MASTER BASE へ送るファイル」です。このアプリでは開けません。MANGA MASTER BASE の話の画面で「MANGA BLOCKINGから画像ネームを取り込む」を押して選んでください。');
+  if (doc.format === 'mmb-name-draft')
+    throw new ImportError('これは画像ネームの「設計メモ」です。MANGA MASTER BASE の受信箱で「MANGA BLOCKING用のファイルを保存」を押してできたファイルを、ここで読み込んでください。');
   // 書き出しファイルは { app, exportedAt, project } で包んでいる
   if ('project' in doc && doc.project && typeof doc.project === 'object') {
     doc = doc.project as Record<string, unknown>;

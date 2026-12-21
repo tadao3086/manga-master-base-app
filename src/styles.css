@@ -1224,3 +1224,32 @@ select.input { appearance: auto; background: #fff; }
 
 /* 振り分け窓口：コピーが読めないときの予備 */
 .paste-spare .btn.small { min-height: 32px; font-size: 13px; margin-top: 4px; }
+
+/* ---------- 0.60.0 演出のひとこと ---------- */
+.en-open { border-color: var(--accent); color: var(--accent); font-weight: 700; margin-bottom: 4px; }
+.en-hint { margin: 0 0 8px; }
+.en-groups { display: grid; gap: 12px; margin: 8px 0 12px; }
+.en-group { display: grid; gap: 6px; }
+.en-label { font-size: 13px; font-weight: 700; color: var(--sub); }
+.en-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.en-chip {
+  min-height: 36px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--soft);
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  font-family: inherit;
+}
+.en-chip.on { background: #e3f1e8; border-color: var(--ok); color: #1e5a37; font-weight: 700; }
+.en-preview {
+  min-height: 44px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: #8a2f1c;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}

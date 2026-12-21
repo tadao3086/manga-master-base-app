@@ -3,7 +3,7 @@
 // 座標は人物ローカル（骨盤=原点、拡大縮小・回転・反転の前）。単位はページ単位（倍率1のとき）。
 // ============================================================
 import { isFrontView } from './poses';
-import type { Figure, FigureView, Framing, PoseJoints, Rect, Vec } from './types';
+import type { BodyType, Figure, FigureView, Framing, PoseJoints, Rect, Vec } from './types';
 
 export const BODY = {
   headR: 24,
@@ -58,6 +58,8 @@ export interface FigureGeometry {
   pelvis: Vec;
   chest: Vec;
   head: Vec;
+  /** 頭の半径（体型で変わる） */
+  headR: number;
   headAngle: number;
   torsoPoly: Vec[];
   arms: { L: Limb; R: Limb };
@@ -65,16 +67,33 @@ export interface FigureGeometry {
   bounds: Rect;
 }
 
+/** 体型（1.37.0）：ふつう・3頭身・2頭身。頭を大きく、首から下を短くする */
+export const BODY_TYPES: { id: BodyType | 'normal'; name: string; headK: number; bodyK: number; sheet: string }[] = [
+  { id: 'normal', name: 'ふつう', headK: 1, bodyK: 1, sheet: '' },
+  { id: 'sd3', name: '3頭身', headK: 1.4, bodyK: 0.57, sheet: 'ミニキャラ（3頭身）' },
+  { id: 'sd2', name: '2頭身', headK: 1.6, bodyK: 0.36, sheet: 'ミニキャラ（2頭身）' },
+];
+
+/** 描画・当たり判定に使う関節（ポーズの角度＋体型の倍率） */
+export function figJoints(f: { pose: { joints: PoseJoints }; body?: BodyType }): PoseJoints {
+  const bt = BODY_TYPES.find((b) => b.id === f.body);
+  if (!bt || bt.id === 'normal') return f.pose.joints;
+  return { ...f.pose.joints, headK: bt.headK, bodyK: bt.bodyK };
+}
+
 export function figureGeometry(view: FigureView, j: PoseJoints): FigureGeometry {
   const t = j.torso;
+  const headR = BODY.headR * (j.headK ?? 1);
+  const bk = j.bodyK ?? 1;
+  const ak = Math.max(0.45, bk);
   const up = { x: Math.sin(rad(t)), y: -Math.cos(rad(t)) };
   const right = { x: Math.cos(rad(t)), y: Math.sin(rad(t)) };
   const pelvis = { x: 0, y: 0 };
-  const torsoLen = BODY.torso * (j.torsoLen || 1);
+  const torsoLen = BODY.torso * (j.torsoLen || 1) * bk;
   const chest = add(pelvis, up, torsoLen);
   const headAngle = t + j.neck;
   const headUp = { x: Math.sin(rad(headAngle)), y: -Math.cos(rad(headAngle)) };
-  const head = add(chest, headUp, BODY.neck + BODY.headR);
+  const head = add(chest, headUp, BODY.neck * bk + headR);
 
   const [shL, shR] = SHOULDER[view];
   const [hpL, hpR] = HIP[view];
@@ -91,14 +110,14 @@ export function figureGeometry(view: FigureView, j: PoseJoints): FigureGeometry 
 
   const arm = (ox: number, s: number, e: number, far: boolean): Limb => {
     const a = shoulderAt(ox);
-    const b = add(a, dir(s), BODY.upperArm);
-    const c = add(b, dir(s + e), BODY.foreArm);
+    const b = add(a, dir(s), BODY.upperArm * ak);
+    const c = add(b, dir(s + e), BODY.foreArm * ak);
     return { points: [a, b, c], end: c, isLeg: false, far };
   };
   const leg = (ox: number, h: number, k: number, side: 'L' | 'R', far: boolean): Limb => {
     const a = hipAt(ox);
-    const b = add(a, dir(h), BODY.thigh * (j.thighLen ?? 1));
-    const c = add(b, dir(h + k), BODY.shin);
+    const b = add(a, dir(h), BODY.thigh * (j.thighLen ?? 1) * bk);
+    const c = add(b, dir(h + k), BODY.shin * bk);
     const foot = add(c, footDir(h + k, side), front ? BODY.foot * 0.7 : BODY.foot);
     return { points: [a, b, c], end: foot, isLeg: true, far };
   };
@@ -127,8 +146,8 @@ export function figureGeometry(view: FigureView, j: PoseJoints): FigureGeometry 
     ...torsoPoly,
     ...arms.L.points, ...arms.R.points, ...legs.L.points, ...legs.R.points,
     legs.L.end, legs.R.end,
-    { x: head.x - BODY.headR, y: head.y - BODY.headR },
-    { x: head.x + BODY.headR, y: head.y + BODY.headR },
+    { x: head.x - headR, y: head.y - headR },
+    { x: head.x + headR, y: head.y + headR },
   ];
   const pad = BODY.limbW / 2 + 4;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -138,7 +157,7 @@ export function figureGeometry(view: FigureView, j: PoseJoints): FigureGeometry 
   }
   const bounds = { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
 
-  return { view, up, torsoLen, headView, pelvis, chest, head, headAngle, torsoPoly, arms, legs, bounds };
+  return { view, up, torsoLen, headView, pelvis, chest, head, headR, headAngle, torsoPoly, arms, legs, bounds };
 }
 
 // ---------- 写す範囲（全身・上半身・バストアップ・下半身・手動の切れ目） ----------
@@ -237,7 +256,7 @@ function bodySamples(g: FigureGeometry): Vec[] {
   seg(g.chest, g.head);
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
-    samples.push({ x: g.head.x + Math.cos(a) * BODY.headR, y: g.head.y + Math.sin(a) * BODY.headR });
+    samples.push({ x: g.head.x + Math.cos(a) * g.headR, y: g.head.y + Math.sin(a) * g.headR });
   }
   return samples;
 }
@@ -294,12 +313,12 @@ export const figureToPage = localToPage;
 export const figureTransform = placedTransform;
 
 export function figureCorners(f: Figure): Vec[] {
-  return rectCorners(f, visibleBounds(f.view, f.pose.joints, cropOf(f)));
+  return rectCorners(f, visibleBounds(f.view, figJoints(f), cropOf(f)));
 }
 
 /** 見えている部分の中心（ページ座標）。所属コマの判定などに使う */
 export function figureVisibleCenter(f: Figure): Vec {
-  const b = visibleBounds(f.view, f.pose.joints, cropOf(f));
+  const b = visibleBounds(f.view, figJoints(f), cropOf(f));
   return localToPage(f, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
 }
 

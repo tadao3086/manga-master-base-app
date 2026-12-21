@@ -5,8 +5,10 @@
 //  ・断ち切り（辺をページの端まで伸ばす）
 //  ・コマの複製（同じページ／別ページ）
 // ============================================================
+import { GUTTER_X, GUTTER_Y } from './constants';
 import { bbox } from './geometry';
 import { newId } from './ids';
+import { anchorOf } from './ops';
 import type { Panel, ProjectDoc, Vec } from './types';
 
 export interface VertexRef {
@@ -265,6 +267,7 @@ export function duplicatePanel(doc: ProjectDoc, panelId: string, targetPageId: s
     if (isBubble || first < 0) target.layerOrder.push(id);
     else target.layerOrder.splice(first, 0, id);
   };
+  const bubMap = new Map<string, string>();
   for (const id of srcPage.layerOrder) {
     if (!src.memberIds.includes(id)) continue;
     const f = doc.figures[id], b = doc.bubbles[id], pt = doc.parts[id];
@@ -276,6 +279,7 @@ export function duplicatePanel(doc: ProjectDoc, panelId: string, targetPageId: s
     } else if (b) {
       const n = newId('bub');
       doc.bubbles[n] = { ...JSON.parse(JSON.stringify(b)), id: n, pageId: targetPageId, panelId: nid, x: b.x + off, y: b.y + off, tail: mv(b.tail), locked: false };
+      bubMap.set(id, n);
       copy.memberIds.push(n);
       place(n, true);
     } else if (pt) {
@@ -285,5 +289,78 @@ export function duplicatePanel(doc: ProjectDoc, panelId: string, targetPageId: s
       place(n, false);
     }
   }
+  // つなげた吹き出し：いっしょに複製した相手どうしだけ、つなぎを付け替える
+  for (const n of bubMap.values()) {
+    const nb = doc.bubbles[n];
+    if (!nb.linkTo) continue;
+    const to = bubMap.get(nb.linkTo);
+    if (to) nb.linkTo = to;
+    else delete nb.linkTo;
+  }
   return nid;
+}
+
+// ============================================================
+// コマの分割（1.19.0）：選んだコマをまん中で2つに分ける
+//  lr＝左右に分ける（縦の線）、tb＝上下に分ける（横の線）
+//  すき間はページの今のすき間（無ければ標準）。読む順で先になる方（右・上）に元のコマを残す
+//  中の人物・吹き出し・パーツは、位置で分かれた先のコマへ（所属を手動で決めたものは元のコマのまま）
+// ============================================================
+export type SplitDir = 'lr' | 'tb';
+
+const lerp = (a: Vec, b: Vec, t: number): Vec => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+const dist = (a: Vec, b: Vec) => Math.hypot(b.x - a.x, b.y - a.y);
+
+export function splitPanel(doc: ProjectDoc, panelId: string, dir: SplitDir): string | null {
+  const p = doc.panels[panelId];
+  if (!p || p.locked || p.points.length !== 4) return null;
+  const page = doc.pages[p.pageId];
+  const [tl, tr, br, bl] = p.points;
+  const g = currentGutter(doc, p.pageId) ?? (dir === 'lr' ? GUTTER_X : GUTTER_Y);
+  // 分ける2本の辺（lr：上辺と下辺、tb：左辺と右辺）。短すぎて分けられないときはやめる
+  const [e1a, e1b, e2a, e2b] = dir === 'lr' ? [tl, tr, bl, br] : [tl, bl, tr, br];
+  const l1 = dist(e1a, e1b), l2 = dist(e2a, e2b);
+  if (l1 < g * 3 || l2 < g * 3) return null;
+  const h1 = g / 2 / l1, h2 = g / 2 / l2;
+  const a1 = lerp(e1a, e1b, 0.5 - h1), b1 = lerp(e1a, e1b, 0.5 + h1);
+  const a2 = lerp(e2a, e2b, 0.5 - h2), b2 = lerp(e2a, e2b, 0.5 + h2);
+  // first＝左（lr）／上（tb）、second＝右（lr）／下（tb）。頂点は 左上→右上→右下→左下
+  const first = dir === 'lr' ? [tl, a1, a2, bl] : [tl, tr, a2, a1];
+  const second = dir === 'lr' ? [b1, tr, br, b2] : [b1, b2, br, bl];
+  // 元のコマ＝読む順で先（右・上）、新しいコマ＝あと（左・下）
+  const keep = dir === 'lr' ? second : first;
+  const fresh = dir === 'lr' ? first : second;
+  const np: Panel = {
+    id: newId('pnl'),
+    pageId: p.pageId,
+    points: fresh.map((v) => ({ ...v })),
+    memberIds: [],
+    allowOverflow: p.allowOverflow,
+    locked: false,
+    textName: '',
+  };
+  p.points = keep.map((v) => ({ ...v }));
+  doc.panels[np.id] = np;
+  page.panelIds.splice(page.panelIds.indexOf(panelId) + 1, 0, np.id);
+
+  // 中身の振り分け：分け目の線（2つの中点を結ぶ線）のどちら側か
+  const m1 = lerp(e1a, e1b, 0.5), m2 = lerp(e2a, e2b, 0.5);
+  const freshSide = (pos: Vec) => {
+    const cross = (m2.x - m1.x) * (pos.y - m1.y) - (m2.y - m1.y) * (pos.x - m1.x);
+    // 画面の座標（下が＋）では、lr は線の左側、tb は線の下側で cross > 0。どちらも新しいコマの側
+    return cross > 0;
+  };
+  const stay: string[] = [];
+  for (const id of p.memberIds) {
+    const el = doc.figures[id] ?? doc.bubbles[id] ?? doc.parts[id];
+    const pos = anchorOf(doc, id);
+    if (!el || !pos || el.panelFixed || !freshSide(pos)) {
+      stay.push(id);
+      continue;
+    }
+    el.panelId = np.id;
+    np.memberIds.push(id);
+  }
+  p.memberIds = stay;
+  return np.id;
 }

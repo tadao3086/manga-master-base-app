@@ -6,10 +6,10 @@ import { aspectById, PAGE_WIDTH, SCHEMA_VERSION } from './constants';
 import { bbox, centroid, pointInPolygon, rectPoints } from './geometry';
 import { newId } from './ids';
 import { layoutTemplate, templateById } from './templates';
-import { cropOf, figureVisibleCenter, localToPage, visibleBounds, type Crop } from './figureModel';
+import { cropOf, figureCorners, figureVisibleCenter, localToPage, visibleBounds, type Crop, figJoints } from './figureModel';
 import { partBounds } from './partModel';
 import { jointsFor, poseById } from './poses';
-import type { Bubble, BubbleShape, Character, Figure, FigureView, Framing, Page, Panel, PartCloseup, PartKind, PoseJoints, ProjectDoc, Rect, TailType, Vec } from './types';
+import type { BodyType, Bubble, BubbleShape, Character, SfxStyle, Voice, Figure, FigureView, Framing, Page, Panel, PanelBg, PartCloseup, PartKind, PoseJoints, ProjectDoc, Rect, TailType, Vec } from './types';
 
 /** immer の draft でも使える深いコピー */
 function deepCopy<T>(v: T): T {
@@ -95,6 +95,11 @@ export function duplicatePage(doc: ProjectDoc, pageId: string): string | null {
     };
     page.panelIds.push(nid);
   }
+  // つなげた吹き出しの相手を付け替え（1.36.0）
+  for (const nid of idMap.values()) {
+    const b = doc.bubbles[nid];
+    if (b?.linkTo) b.linkTo = idMap.get(b.linkTo) ?? b.linkTo;
+  }
   // 所属コマIDの付け替え
   for (const coll of [doc.figures, doc.bubbles, doc.parts] as Record<string, { pageId: string; panelId: string | null }>[]) {
     for (const el of Object.values(coll)) {
@@ -177,16 +182,21 @@ export function applyTemplate(doc: ProjectDoc, pageId: string, templateId: strin
   const page = doc.pages[pageId];
   for (const pid of page.panelIds) delete doc.panels[pid];
   page.panelIds = [];
-  const rects = layoutTemplate(templateById(templateId), page.width, page.height);
-  for (const r of rects) createPanel(doc, pageId, r);
+  for (const t of layoutTemplate(templateById(templateId), page.width, page.height)) {
+    const id = createPanel(doc, pageId, t.points);
+    const p = doc.panels[id];
+    if (t.mod?.frame) p.frame = t.mod.frame;
+    if (t.mod?.bg) p.bg = t.mod.bg;
+    if (t.mod?.overflow) p.allowOverflow = true;
+  }
   reassignMembers(doc, pageId);
 }
 
-function createPanel(doc: ProjectDoc, pageId: string, r: Rect): string {
+function createPanel(doc: ProjectDoc, pageId: string, r: Rect | Vec[]): string {
   const panel: Panel = {
     id: newId('pnl'),
     pageId,
-    points: rectPoints(r),
+    points: Array.isArray(r) ? r.map((v) => ({ x: v.x, y: v.y })) : rectPoints(r),
     memberIds: [],
     allowOverflow: false,
     locked: false,
@@ -250,7 +260,7 @@ export function panelBBox(p: Panel): Rect {
 // ---------- 人物・吹き出し ----------
 
 /** 所属判定に使う位置（人物は骨盤、吹き出しは中心） */
-function anchorOf(doc: ProjectDoc, id: string): Vec | null {
+export function anchorOf(doc: ProjectDoc, id: string): Vec | null {
   const f = doc.figures[id];
   if (f) return figureVisibleCenter(f);
   const b = doc.bubbles[id];
@@ -278,6 +288,33 @@ export function autoAssign(doc: ProjectDoc, id: string) {
   }
   el.panelId = next;
   if (next) doc.panels[next].memberIds.push(id);
+}
+
+/** 新しい人物・パーツ・吹き出しが入るコマ（placeIn と同じ決め方）。コマが無ければ null */
+export function placeTarget(doc: ProjectDoc, pageId: string, pos: Vec): string | null {
+  const pid = findPanelAt(doc, pageId, pos);
+  if (pid) return pid;
+  let best: string | null = null, bestD = Infinity;
+  for (const id of doc.pages[pageId].panelIds) {
+    const b = bbox(doc.panels[id].points);
+    const d = Math.hypot(b.x + b.w / 2 - pos.x, b.y + b.h / 2 - pos.y);
+    if (d < bestD) { bestD = d; best = id; }
+  }
+  return best;
+}
+
+/**
+ * 新しく置く素材の基準点。
+ * コマ拡大編集中（focusPanelId あり）は、いま開いているコマに必ず入れる：
+ * 画面のまん中がそのコマの中ならその位置、外ならそのコマの中央。
+ * ページ全体の編集では、今までどおり画面のまん中の位置。
+ */
+export function placePoint(doc: ProjectDoc, pageId: string, center: Vec, focusPanelId?: string | null): Vec {
+  const focus = focusPanelId ? doc.panels[focusPanelId] : undefined;
+  if (!focus || !doc.pages[pageId]?.panelIds.includes(focus.id)) return center;
+  if (findPanelAt(doc, pageId, center) === focus.id) return center;
+  const b = bbox(focus.points);
+  return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
 }
 
 /** 置き場所：指定位置がコマの中ならそこ、コマの外なら一番近いコマの中央 */
@@ -330,9 +367,9 @@ function insertBelowBubbles(doc: ProjectDoc, pageId: string, id: string) {
 export function setFraming(doc: ProjectDoc, id: string, framing: Framing) {
   const f = doc.figures[id];
   if (!f || (f.framing ?? 'full') === framing) return;
-  const before = visibleBounds(f.view, f.pose.joints, cropOf(f));
+  const before = visibleBounds(f.view, figJoints(f), cropOf(f));
   const center = figureVisibleCenter(f);
-  const after = visibleBounds(f.view, f.pose.joints, framing);
+  const after = visibleBounds(f.view, figJoints(f), framing);
   const ratio = Math.max(before.w, before.h) / Math.max(1, Math.max(after.w, after.h));
   f.framing = framing;
   delete f.crop;
@@ -405,6 +442,144 @@ export function addBubble(doc: ProjectDoc, pageId: string, at: Vec): string {
   return b.id;
 }
 
+// ---------- 1.36.0：擬音の置き場所・声の大きさ・吹き出しの置き方 ----------
+
+/** 擬音の置き場所かどうか（吹き出しの仕組みを使うが、話者・セリフ一覧には入れない） */
+export const isSfx = (b: Bubble | undefined | null) => !!b && b.shape === 'sfx';
+
+export const SFX_STYLES: { id: SfxStyle; name: string; sheet: string }[] = [
+  { id: 'bold', name: '太く角ばる', sheet: '太く角ばった描き文字（衝撃・迫力）' },
+  { id: 'thin', name: '細く丸い', sheet: '細く丸い描き文字（静か・かわいい）' },
+  { id: 'slant', name: '傾ける', sheet: '傾けた描き文字（勢い・スピード）' },
+  { id: 'faded', name: 'かすれ', sheet: 'かすれた描き文字（消えていく音・遠さ）' },
+  { id: 'outline', name: '白抜き', sheet: '白抜きの描き文字（ベタの上でも読める）' },
+];
+
+export const SFX_WORDS: { word: string; use: string }[] = [
+  { word: 'ドン！', use: '衝撃・登場' },
+  { word: 'ゴゴゴ', use: '圧・迫る気配' },
+  { word: 'ザワザワ', use: '人の多さ・ざわめき' },
+  { word: 'バタン', use: '扉・倒れる' },
+  { word: 'キラキラ', use: '光・ときめき' },
+  { word: 'シーン', use: '静けさ' },
+  { word: 'ドクン', use: '心臓・緊張' },
+  { word: 'ガーン', use: 'ショック' },
+];
+
+export function addSfx(doc: ProjectDoc, pageId: string, at: Vec, word = ''): string {
+  const placed = placeIn(doc, pageId, at);
+  const box = placed.box;
+  const w = box ? Math.max(90, Math.min(320, box.w * 0.36)) : 180;
+  const h = w * 0.55;
+  const pos = box ? { x: box.x + box.w * 0.7, y: box.y + Math.max(h / 2 + box.h * 0.06, box.h * 0.2) } : placed.pos;
+  const b: Bubble = {
+    id: newId('sfx'),
+    pageId,
+    panelId: null,
+    shape: 'sfx',
+    x: pos.x - w / 2,
+    y: pos.y - h / 2,
+    w,
+    h,
+    tail: { x: pos.x, y: pos.y },
+    tailType: 'none',
+    flipX: false,
+    speakerId: null,
+    text: '',
+    dialogue: word,
+    sfxStyle: 'bold',
+    locked: false,
+  };
+  doc.bubbles[b.id] = b;
+  doc.pages[pageId].layerOrder.push(b.id);
+  autoAssign(doc, b.id);
+  return b.id;
+}
+
+export const VOICES: { id: Voice | 'normal'; name: string; scale: number; sheet: string }[] = [
+  { id: 'small', name: '小声', scale: 0.75, sheet: '小声（小さく細い文字）' },
+  { id: 'normal', name: 'ふつう', scale: 1, sheet: '' },
+  { id: 'loud', name: '大声', scale: 1.35, sheet: '大声（太く大きな文字）' },
+];
+
+/** 声の大きさ：吹き出しの大きさを3段で切り替える（中心はそのまま）。あとで手でも変えられる */
+export function setVoice(doc: ProjectDoc, id: string, voice: Voice | null) {
+  const b = doc.bubbles[id];
+  if (!b || b.locked || isSfx(b)) return;
+  const sc = (v: Voice | undefined | null) => VOICES.find((x) => x.id === (v ?? 'normal'))!.scale;
+  const k = sc(voice) / sc(b.voice);
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  b.w *= k;
+  b.h *= k;
+  b.x = cx - b.w / 2;
+  b.y = cy - b.h / 2;
+  if (voice) b.voice = voice;
+  else delete b.voice;
+}
+
+/** 縦長の楕円にする（縦書きの長いセリフ向け） */
+export function makeTallBubble(doc: ProjectDoc, id: string) {
+  const b = doc.bubbles[id];
+  if (!b || b.locked) return;
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const area = b.w * b.h;
+  b.shape = 'ellipse';
+  b.h = Math.sqrt(area * 1.9);
+  b.w = area / b.h;
+  b.x = cx - b.w / 2;
+  b.y = cy - b.h / 2;
+}
+
+export function setBubbleOverflow(doc: ProjectDoc, id: string, on: boolean) {
+  const b = doc.bubbles[id];
+  if (!b) return;
+  if (on) b.overflow = true;
+  else delete b.overflow;
+}
+
+/** コマをまたぐ：どのコマにも属さない吹き出しにする（どのコマの枠でも切られない） */
+export function bridgeBubble(doc: ProjectDoc, id: string) {
+  setOwnerPanel(doc, id, null);
+}
+
+/** 画面外の声：しっぽを、いちばん近いコマの辺の外へ向ける */
+export function setOffscreen(doc: ProjectDoc, id: string, on: boolean) {
+  const b = doc.bubbles[id];
+  if (!b) return;
+  if (!on) {
+    delete b.offscreen;
+    return;
+  }
+  b.offscreen = true;
+  if (b.tailType === 'none') b.tailType = 'normal';
+  const p = b.panelId ? doc.panels[b.panelId] : null;
+  if (!p) return;
+  const r = bbox(p.points);
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const out = Math.max(30, Math.min(b.w, b.h) * 0.45);
+  const d = [
+    { k: 'left', v: cx - r.x }, { k: 'right', v: r.x + r.w - cx }, { k: 'top', v: cy - r.y }, { k: 'bottom', v: r.y + r.h - cy },
+  ].sort((a, c) => a.v - c.v)[0].k;
+  b.tail =
+    d === 'left' ? { x: r.x - out, y: cy }
+    : d === 'right' ? { x: r.x + r.w + out, y: cy }
+    : d === 'top' ? { x: cx, y: r.y - out }
+    : { x: cx, y: r.y + r.h + out };
+}
+
+/** 2つの吹き出しをつなげる（連結）。null で外す */
+export function linkBubble(doc: ProjectDoc, id: string, to: string | null) {
+  const b = doc.bubbles[id];
+  if (!b) return;
+  if (!to || to === id || !doc.bubbles[to] || doc.bubbles[to].pageId !== b.pageId) {
+    delete b.linkTo;
+    return;
+  }
+  // 相手から自分へのつなぎがあれば外す（向きは1つだけ）
+  if (doc.bubbles[to].linkTo === id) delete doc.bubbles[to].linkTo;
+  b.linkTo = to;
+}
+
 export function moveElement(doc: ProjectDoc, id: string, dx: number, dy: number) {
   const f = doc.figures[id];
   if (f) {
@@ -446,6 +621,15 @@ export function setSpeaker(doc: ProjectDoc, id: string, v: string | 'narration' 
     b.speakerId = v;
     delete b.narration;
   }
+}
+
+/** 吹き出しのセリフを決める。空白だけなら消す（未入力に戻す） */
+export function setDialogue(doc: ProjectDoc, id: string, text: string) {
+  const b = doc.bubbles[id];
+  if (!b) return;
+  const t = text.replace(/\r\n?/g, '\n').replace(/^\s+|\s+$/g, '');
+  if (t) b.dialogue = t;
+  else delete b.dialogue;
 }
 
 /** 話者の書き方：キャラID（A など）／ナレーション／未設定 */
@@ -495,6 +679,8 @@ export function deleteElement(doc: ProjectDoc, id: string) {
   delete doc.figures[id];
   delete doc.bubbles[id];
   delete doc.parts[id];
+  // つなげていた相手から、つなぎを外す
+  for (const b of Object.values(doc.bubbles)) if (b.linkTo === id) delete b.linkTo;
 }
 
 // ---------- キャラクター（作品ごと） ----------
@@ -607,7 +793,7 @@ export function setCrop(doc: ProjectDoc, id: string, crop: Crop) {
 
 // ---------- 第2段階 2-C：構図プリセット ----------
 
-export type Composition = 'full' | 'upper' | 'face' | 'extreme';
+export type Composition = 'long' | 'full' | 'knee' | 'bust' | 'upper' | 'face' | 'closeup' | 'extreme';
 
 export const COMPOSITIONS: { id: Composition; name: string; note: string }[] = [
   { id: 'full', name: '全身', note: 'コマの中に全身が入る大きさ' },
@@ -615,6 +801,59 @@ export const COMPOSITIONS: { id: Composition; name: string; note: string }[] = [
   { id: 'face', name: '顔のアップ', note: '頭と肩。切れ目はコマの下の枠に隠す' },
   { id: 'extreme', name: '超アップ', note: '顔がコマからはみ出すくらいの大きさ' },
 ];
+
+/**
+ * ショット7段階（1.37.0）：引き（ロング）→ 寄り（目だけ・部分）。人物を選んだときの帯で1回押すと切り替わる。
+ * 目だけ・部分は、その人のパーツ（目元・手）に置き換える。
+ */
+export type Shot = 'long' | 'full' | 'knee' | 'bust' | 'face' | 'eyes' | 'part';
+export const SHOTS: { id: Shot; name: string; short: string; note: string }[] = [
+  { id: 'long', name: 'ロング', short: 'ロング', note: '場所と人物。人物は小さく' },
+  { id: 'full', name: '全身', short: '全身', note: '頭から足まで' },
+  { id: 'knee', name: '膝上', short: '膝上', note: '膝から上' },
+  { id: 'bust', name: 'バストアップ', short: 'バスト', note: '胸から上。会話の基本' },
+  { id: 'face', name: '顔アップ', short: '顔', note: '頭と肩。感情' },
+  { id: 'eyes', name: '目だけ', short: '目だけ', note: '目元のパーツに置き換え。決意・緊張' },
+  { id: 'part', name: '部分', short: '部分', note: '手のパーツに置き換え。小物・伏線' },
+];
+
+/** 人物の今のショット（帯でどれを光らせるか）。手で変えたときは近いものか null */
+export function shotOf(f: Figure): Shot | null {
+  const c = f.crop ?? (f.framing === 'bust' ? { top: null, bottom: 0.52 } : f.framing === 'upper' ? { top: null, bottom: 0.02 } : null);
+  if (!c || (c.top === null && c.bottom === null)) return f.shot === 'long' ? 'long' : 'full';
+  if (c.top !== null) return null;
+  const b = c.bottom ?? 0;
+  if (b < -0.3) return 'knee';
+  if (b < 0.3) return null;
+  if (b < 0.65) return 'bust';
+  return 'face';
+}
+
+/** ショットを当てる。目だけ・部分は、人物を消してパーツを置き、そのIDを返す */
+export function applyShot(doc: ProjectDoc, id: string, shot: Shot): string {
+  const f = doc.figures[id];
+  if (!f || f.locked) return id;
+  if (shot === 'eyes' || shot === 'part') {
+    const page = doc.pages[f.pageId];
+    const owner = f.panelId && doc.panels[f.panelId] ? doc.panels[f.panelId] : null;
+    const P: Rect = owner ? bbox(owner.points) : { x: 0, y: 0, w: page.width, h: page.height };
+    const kind: PartKind = shot === 'eyes' ? 'eyes' : 'hand-open';
+    const b = partBounds(kind);
+    const scale = shot === 'eyes' ? Math.min((P.w * 0.86) / b.w, (P.h * 0.8) / b.h) : Math.min((P.h * 0.75) / b.h, (P.w * 0.75) / b.w);
+    const center = { x: P.x + P.w / 2, y: P.y + P.h / 2 };
+    const pid = addPart(doc, f.pageId, center, kind, f.characterId);
+    const pt = doc.parts[pid];
+    pt.scale = Math.max(0.2, Math.min(8, scale));
+    pt.x = center.x - (b.x + b.w / 2) * pt.scale;
+    pt.y = center.y - (b.y + b.h / 2) * pt.scale;
+    pt.flipX = shot === 'part' ? f.flipX : false;
+    if (owner && pt.panelId !== owner.id) setOwnerPanel(doc, pid, owner.id);
+    deleteElement(doc, id);
+    return pid;
+  }
+  composeFigure(doc, id, shot === 'face' ? 'closeup' : shot);
+  return id;
+}
 
 /**
  * 人物をコマに合わせて配置する（切れ目・大きさ・位置をまとめて決める）。
@@ -628,9 +867,11 @@ export function composeFigure(doc: ProjectDoc, id: string, comp: Composition) {
   const P: Rect = owner ? bbox(owner.points) : { x: 0, y: 0, w: page.width, h: page.height };
 
   const crop: Crop =
-    comp === 'full' ? { top: null, bottom: null }
+    comp === 'full' || comp === 'long' ? { top: null, bottom: null }
+    : comp === 'knee' ? { top: null, bottom: -0.62 }
     : comp === 'upper' ? { top: null, bottom: 0.02 }
-    : comp === 'face' ? { top: null, bottom: 0.78 }
+    : comp === 'bust' ? { top: null, bottom: 0.52 }
+    : comp === 'face' || comp === 'closeup' ? { top: null, bottom: 0.78 }
     : { top: null, bottom: 0.94 };
   if (crop.bottom === null) {
     f.framing = 'full';
@@ -639,11 +880,17 @@ export function composeFigure(doc: ProjectDoc, id: string, comp: Composition) {
     f.framing = 'custom';
     f.crop = crop;
   }
+  if (comp === 'long') f.shot = 'long';
+  else delete f.shot;
   f.rotation = 0;
 
-  const vb = visibleBounds(f.view, f.pose.joints, crop);
+  const vb = visibleBounds(f.view, figJoints(f), crop);
   let scale: number;
   if (comp === 'extreme') scale = (P.h * 1.35) / vb.h;
+  else if (comp === 'long') scale = Math.min((P.h * 0.36) / vb.h, (P.w * 0.3) / vb.w);
+  // 顔アップ（ショットの帯）：顔の大きさを優先し、肩はコマの左右で切れてよい
+  else if (comp === 'closeup') scale = Math.min((P.h * 0.95) / vb.h, (P.w * 1.5) / vb.w);
+  else if (comp === 'bust') scale = Math.min((P.h * 0.92) / vb.h, (P.w * 1.15) / vb.w);
   else {
     const k = comp === 'full' ? 0.85 : 0.95;
     scale = Math.min((P.h * k) / vb.h, (P.w * 0.9) / vb.w);
@@ -653,7 +900,12 @@ export function composeFigure(doc: ProjectDoc, id: string, comp: Composition) {
   // 見えている部分の中心・下端をコマに合わせる
   const center = localToPage(f, { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 });
   const target = { x: P.x + P.w / 2, y: P.y + P.h / 2 };
-  if (comp === 'upper' || comp === 'face') {
+  if (comp === 'long') {
+    // 足元をコマの下の方に（上に空間＝場所を見せる）
+    const bottom = localToPage(f, { x: vb.x + vb.w / 2, y: vb.y + vb.h });
+    target.y = P.y + P.h * 0.88 - (bottom.y - center.y);
+  }
+  if (comp === 'upper' || comp === 'face' || comp === 'closeup' || comp === 'knee' || comp === 'bust') {
     // 切れ目（見えている部分の下端）がコマの下の枠より少し下に来るように
     const bottom = localToPage(f, { x: vb.x + vb.w / 2, y: vb.y + vb.h });
     target.y = P.y + P.h + P.h * 0.02 - (bottom.y - center.y);
@@ -661,6 +913,20 @@ export function composeFigure(doc: ProjectDoc, id: string, comp: Composition) {
   f.x += target.x - center.x;
   f.y += target.y - center.y;
   // 所属コマはそのまま（中心がコマの外に出ても変えない）
+}
+
+/** 体型（ふつう・3頭身・2頭身）を変える。足元（見えている部分の下端）の位置はそのまま */
+export function setBodyType(doc: ProjectDoc, id: string, body: BodyType | null) {
+  const f = doc.figures[id];
+  if (!f || f.locked) return;
+  const before = visibleBounds(f.view, figJoints(f), cropOf(f));
+  const b0 = localToPage(f, { x: before.x + before.w / 2, y: before.y + before.h });
+  if (body) f.body = body;
+  else delete f.body;
+  const after = visibleBounds(f.view, figJoints(f), cropOf(f));
+  const b1 = localToPage(f, { x: after.x + after.w / 2, y: after.y + after.h });
+  f.x += b0.x - b1.x;
+  f.y += b0.y - b1.y;
 }
 
 // ---------- 第2段階 2-C：コマのカメラ指定（絵は変えず、補助情報シートに書く） ----------
@@ -678,9 +944,70 @@ export function cameraName(id: string | undefined | null) {
   return CAMERAS.find((c) => c.id === id)?.name ?? null;
 }
 
+// ---------- 1.35.0：コマの背景と枠 ----------
+
+export const PANEL_BGS: { id: PanelBg; name: string; use: string; sheet: string }[] = [
+  { id: 'blank', name: '白場', use: '会話・余韻', sheet: '白場（背景を描かない。人物と吹き出しだけ。会話・余韻）' },
+  { id: 'gradient', name: 'グラデ', use: '夕方・回想', sheet: 'グラデーション（上から暗くなる。夕方・回想の空気）' },
+  { id: 'beta', name: 'ベタ', use: '夜・心象', sheet: 'ベタ（黒く塗りつぶす。夜・心象。人物と吹き出しは白く抜く）' },
+  { id: 'speed', name: '集中線', use: '注目・驚き', sheet: '集中線（人物に向かう放射状の線。注目・驚きの一瞬）' },
+  { id: 'tone', name: '柄トーン', use: '気分・場所', sheet: '柄トーン（点の模様。気分・場所の記号）' },
+  { id: 'silhouette', name: 'シルエット', use: '正体を隠す', sheet: 'シルエット（人物を黒く塗りつぶす。正体を隠す・距離感）' },
+];
+
+export function panelBgName(id: PanelBg | undefined | null) {
+  return PANEL_BGS.find((b) => b.id === id)?.name ?? null;
+}
+
+export function setPanelBg(doc: ProjectDoc, panelId: string, bg: PanelBg | null) {
+  const p = doc.panels[panelId];
+  if (!p) return;
+  if (bg) p.bg = bg;
+  else delete p.bg;
+}
+
+export function setPanelFrame(doc: ProjectDoc, panelId: string, frameless: boolean) {
+  const p = doc.panels[panelId];
+  if (!p) return;
+  if (frameless) p.frame = 'none';
+  else delete p.frame;
+}
+
 export function setCamera(doc: ProjectDoc, panelId: string, camera: string | null) {
   const p = doc.panels[panelId];
   if (!p) return;
   if (camera) p.camera = camera;
   else delete p.camera;
+}
+
+
+/**
+ * 置いたばかりの人物が、同じコマの人物とほぼ重なっていたら、横へずらす（1.11.0）。
+ * まん中 → 右 → 左 → もっと右 → もっと左 の順に、空いている所を探す。コマの外には出さない。
+ */
+export function nudgeNewFigure(doc: ProjectDoc, id: string) {
+  const f = doc.figures[id];
+  if (!f) return;
+  const box = (g: Figure) => bbox(figureCorners(g));
+  const mine = box(f);
+  const others = Object.values(doc.figures)
+    .filter((g) => g.id !== id && g.pageId === f.pageId && g.panelId === f.panelId)
+    .map(box);
+  if (others.length === 0) return;
+  const overlap = (x: number) => {
+    const l = mine.x + (x - f.x), r = l + mine.w;
+    return others.some((o) => Math.min(r, o.x + o.w) - Math.max(l, o.x) > mine.w * 0.5 && Math.min(mine.y + mine.h, o.y + o.h) - Math.max(mine.y, o.y) > mine.h * 0.3);
+  };
+  if (!overlap(f.x)) return;
+  const area = f.panelId && doc.panels[f.panelId] ? bbox(doc.panels[f.panelId].points) : { x: 0, y: 0, w: doc.pages[f.pageId].width, h: doc.pages[f.pageId].height };
+  const step = mine.w * 0.95;
+  const inside = (x: number) => mine.x + (x - f.x) >= area.x - mine.w * 0.15 && mine.x + (x - f.x) + mine.w <= area.x + area.w + mine.w * 0.15;
+  for (const k of [1, -1, 2, -2, 3, -3]) {
+    const x = f.x + step * k;
+    if (inside(x) && !overlap(x)) {
+      f.x = x;
+      autoAssign(doc, id);
+      return;
+    }
+  }
 }

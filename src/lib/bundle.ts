@@ -6,6 +6,7 @@ import { makeTemplate, stripReplyHeaders } from './intake';
 import { draftGuide } from './nameDraft';
 import { checkGuide, type RecheckLine } from './nameCheck';
 import { outfitGuide } from './cbFields';
+import { enshutsuDraftMap, enshutsuGuide } from './enshutsu';
 
 /** 視線の書き方（0.58.0）。テキストネーム・整合性チェック・画像ネームの下書きの依頼に入る */
 export function gazeGuide(): string {
@@ -226,17 +227,19 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
             checkGuide({ intentional: r.intentional, recheck: r.recheck }),
             outfitGuide(),
             gazeGuide(),
+            enshutsuGuide(),
             missing.length ? `\n注意：${missing.join('・')}ページは正式版のテキストネームがありません。そのページは見ずに、見られなかったことを「## 確認したいこと」に書いてください。` : '',
           ]
             .filter(Boolean)
             .join('\n'),
         }
       : {}),
-    ...(r.purpose === 'textname' ? { extra: [outfitGuide(), gazeGuide()].join('\n') } : {}),
+    ...(r.purpose === 'textname' ? { extra: [outfitGuide(), gazeGuide(), enshutsuGuide()].join('\n') } : {}),
     ...(r.purpose === 'namedraft'
       ? {
           extra: [
             draftGuide(),
+            enshutsuDraftMap(),
             '- 各ページの正式版テキストネームに書かれたコマ割り・人物・セリフ（話者）に合わせ、全ページ分を1つの設計メモにまとめる。page はテキストネームのページ番号。',
             '- characters の id は A・B…（登場キャラごとに1つ）。name は登場キャラの名前、look はいつもの目印（登場キャラの「作画時に必ず維持する特徴」）。服は look に入れない。',
             '- 人物の lookAt は、テキストネームの「視線：」の行から、見る相手のキャラID（読者なら "reader"）を書く。行がないコマでも、会話している人は相手を、聞いている人は話す人を見るようにする。',

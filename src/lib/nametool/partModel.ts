@@ -15,6 +15,7 @@ export const PART_KINDS: { id: PartKind; name: string; group: PartGroup }[] = [
   { id: 'face-back', name: '顔（後ろ）', group: 'face' },
   { id: 'eyes', name: '目元', group: 'face' },
   { id: 'mouth', name: '口元', group: 'face' },
+  { id: 'icon-face', name: '顔アイコン', group: 'face' },
   { id: 'hand-open', name: '手（開く）', group: 'hand' },
   { id: 'hand-fist', name: '手（握る）', group: 'hand' },
   { id: 'hand-point', name: '手（指さす）', group: 'hand' },
@@ -43,12 +44,14 @@ const BOUNDS: Record<string, Rect> = {
   mouth: { x: -54, y: -26, w: 108, h: 58 },
   hand: { x: -54, y: -70, w: 104, h: 140 },
   foot: { x: -62, y: -76, w: 128, h: 112 },
+  icon: { x: -70, y: -70, w: 140, h: 158 },
 };
 
 export function partBounds(kind: PartKind): Rect {
   if (kind.startsWith('face-')) return BOUNDS.face;
   if (kind === 'eyes') return BOUNDS.eyes;
   if (kind === 'mouth') return BOUNDS.mouth;
+  if (kind === 'icon-face') return BOUNDS.icon;
   if (kind.startsWith('hand-')) return BOUNDS.hand;
   return BOUNDS.foot;
 }

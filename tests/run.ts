@@ -40,6 +40,7 @@ import { parseReturnFile } from '../src/lib/nameReturn';
 import { NAMETOOL_AI, NAMETOOL_AI_OLD, importNameReturn, planNameImport } from '../src/db/nameImport';
 import { serverItemToText } from '../src/lib/aiInbox';
 import { DraftError, draftGuide, draftToNameToolFile, shortTail } from '../src/lib/nameDraft';
+import { enshutsuDraftMap, enshutsuGuide, enshutsuLines, insertEnshutsu, panelAt, parseEnshutsu, toggleWord } from '../src/lib/enshutsu';
 import { OUTFIT_NOTE, outfitGuide } from '../src/lib/cbFields';
 import { migrateProject as migrateNameTool } from '../src/lib/nametool/migrate';
 import { buildDrawingText, pickInstructions } from '../src/lib/drawingKit';
@@ -1403,6 +1404,7 @@ await t('直接連携：作品の写しには、正式版・承認済みの記�
   for (const ng of ['検討中の別案', '未承認の記憶', '使っていないルール']) assert.ok(!all.includes(ng), ng);
   const h = composeHandoff(b, { id: 'mcp_x', purpose: 'textname', episodeId: ep.id, page: 1, instruction: '', ruleChoice: {} }, 'mcp');
   assert.ok(h.replyTemplate.includes('submit_proposal') && h.replyTemplate.includes(`workId: ${w.id}`) && h.replyTemplate.includes('page: 1'));
+  assert.ok((h.extra ?? '').includes('演出の書き方'), 'テキストネームの依頼に演出の書き方が入る');
   // アプリの資料と、写しから作った資料は同じ中身（返し方以外）
   const r = await createRequest({ workId: w.id, episodeId: ep.id, page: 1, purpose: 'textname' });
   const app = await gatherHandoff(r);
@@ -1611,6 +1613,113 @@ await t('視線（0.58.0）：lookAt の相手の方へ顔と体が向き、補�
   const bad = (lookAt: string) => ({ ...raw, pages: [{ page: 1, rows: [{ panels: [{ figures: [{ who: 'A', x: 0.5, y: 0.5, pose: 'stand', lookAt }] }] }] }] });
   assert.throws(() => draftToNameToolFile(bad('Z'), 'x'), DraftError);
   assert.throws(() => draftToNameToolFile(bad('A'), 'x'), DraftError);
+});
+
+await t('演出のひとこと（0.60.0）：カーソルのあるコマに「演出：」「擬音：」の行が入り、書きかえ・消しもできる', async () => {
+  const text = ['■右上コマ', 'ミオ、ドアを開けて固まる。', '服装：ミオ＝制服', '視線：ミオ→パパ', 'ミオ「なんで ここにいるの！？」', '', '■左上コマ', 'パパ、ソファで新聞。', 'パパ「おかえり」'].join('\n');
+  const cur = text.indexOf('固まる');
+  const spot = panelAt(text, cur);
+  assert.equal(spot.label, '右上コマ');
+  assert.equal(spot.en, null);
+  // ひとつだけ選ぶグループは入れかわる。コマはいくつでも
+  let w = toggleWord([], '顔アップ');
+  w = toggleWord(w, 'バストアップ');
+  assert.deepEqual(w, ['バストアップ']);
+  w = toggleWord(toggleWord(toggleWord(w, '大ゴマ'), 'ぶち抜き'), 'あおり');
+  const lines = enshutsuLines({ words: [...w, '集中線', 'ギザギザ吹き出し', '大声'], free: 'スローモーション', sfx: 'バタン' });
+  assert.equal(lines.en, '演出：バストアップ／あおり／集中線／大ゴマ／ぶち抜き／ギザギザ吹き出し／大声／スローモーション');
+  assert.equal(lines.sfx, '擬音：バタン');
+  const r = insertEnshutsu(text, cur, lines.en, lines.sfx);
+  const L = r.text.split('\n');
+  assert.equal(L[4], lines.en); // 視線の行のすぐ後
+  assert.equal(L[5], '擬音：バタン');
+  assert.equal(L[6], 'ミオ「なんで ここにいるの！？」');
+  assert.equal(r.text.slice(0, r.cursor).split('\n').length, 6, 'カーソルは入れた行の終わり');
+  // ほかのコマは変わらない
+  assert.ok(r.text.endsWith('■左上コマ\nパパ、ソファで新聞。\nパパ「おかえり」'));
+  // もう一度開くと、今の行が選ばれた状態になる
+  const again = panelAt(r.text, r.text.indexOf('固まる'));
+  const pick = parseEnshutsu(again.en, again.sfx);
+  assert.ok(pick.words.includes('あおり') && pick.words.includes('大声'));
+  assert.equal(pick.free, 'スローモーション');
+  assert.equal(pick.sfx, 'バタン');
+  // 書きかえ（行は増えない）と、空にしたら消える
+  const r2 = insertEnshutsu(r.text, r.text.indexOf('固まる'), '演出：顔アップ', null);
+  assert.equal(r2.text.split('\n').filter((l) => l.startsWith('演出：')).length, 1);
+  assert.ok(r2.text.includes('演出：顔アップ') && !r2.text.includes('擬音：'));
+  // 服装・視線がないコマは、最初のセリフの前
+  const r3 = insertEnshutsu(text, text.indexOf('ソファ'), '演出：白場', null);
+  assert.deepEqual(r3.text.split('\n').slice(-3), ['パパ、ソファで新聞。', '演出：白場', 'パパ「おかえり」']);
+  // 見出しのない文は、カーソルのある段落に入る
+  const plain = 'ハルが走る。\nハル「まって！」\n\n次の場面。';
+  const r4 = insertEnshutsu(plain, 2, '演出：ロング', null);
+  assert.equal(r4.text, 'ハルが走る。\n演出：ロング\nハル「まって！」\n\n次の場面。');
+  // 依頼に入る書き方と、設計メモへの当てはめ
+  assert.ok(enshutsuGuide().includes('演出：顔アップ／あおり／集中線') && enshutsuGuide().includes('擬音：バタン'));
+  assert.ok(enshutsuDraftMap().includes('集中線→コマの bg "speed"'));
+});
+
+await t('設計メモの演出（0.60.0）：背景・枠なし・ぶち抜き・ショット・ミニキャラ・吹き出し・擬音がBLOCKINGのファイルに入る', async () => {
+  const raw = {
+    format: 'mmb-name-draft',
+    version: 1,
+    characters: [{ id: 'A', name: 'パペットマン' }, { id: 'B', name: 'パペットマン（女の子Ver.）' }],
+    pages: [
+      {
+        page: 1,
+        rows: [
+          {
+            panels: [
+              {
+                bg: 'speed',
+                overflow: true,
+                figures: [{ who: 'A', x: 0.5, y: 0.6, pose: 'stand', shot: 'face' }],
+                bubbles: [{ who: 'A', shape: 'jagged', voice: 'loud', x: 0.3, y: 0.2, line: 'えっ！' }],
+                sfx: [{ word: 'バタン', x: 0.85, y: 0.15, style: 'bold' }],
+              },
+              { frame: 'none', bg: 'blank', figures: [{ who: 'B', x: 0.5, y: 0.6, pose: 'stand', shot: 'long', body: 'sd2' }], bubbles: [{ who: 'A', shape: 'electric', offscreen: true, x: 0.5, y: 0.2, line: 'もしもし' }] },
+            ],
+          },
+          { panels: [{ figures: [{ who: 'A', x: 0.5, y: 0.5, pose: 'stand', shot: 'eyes' }], bubbles: [{ who: 'A', tall: true, x: 0.5, y: 0.3, line: '長いセリフ' }, { who: 'A', shape: 'double', x: 0.2, y: 0.8, line: 'ひびく声' }] }] },
+        ],
+      },
+    ],
+  };
+  const r = draftToNameToolFile(raw, '演出テスト');
+  const back = migrateNameTool(JSON.parse(r.file));
+  const panels = back.pages[back.pageOrder[0]].panelIds.map((id) => back.panels[id]);
+  assert.equal(panels[0].bg, 'speed');
+  assert.equal(panels[0].allowOverflow, true);
+  assert.equal(panels[1].frame, 'none');
+  assert.equal(panels[1].bg, 'blank');
+  const figs = Object.values(back.figures);
+  assert.equal(figs.length, 2, '目だけはパーツに置きかわる');
+  assert.ok(figs.some((f) => f.body === 'sd2' && f.shot === 'long'));
+  assert.ok(Object.values(back.parts).some((p) => p.kind === 'eyes' && p.panelId === panels[2].id));
+  const bubbles = Object.values(back.bubbles);
+  const sfx = bubbles.find((b) => b.shape === 'sfx')!;
+  assert.equal(sfx.dialogue, 'バタン');
+  assert.equal(sfx.sfxStyle, 'bold');
+  assert.ok(bubbles.some((b) => b.shape === 'jagged' && b.voice === 'loud'));
+  assert.ok(bubbles.some((b) => b.shape === 'double'));
+  const off = bubbles.find((b) => b.shape === 'electric')!;
+  assert.equal(off.offscreen, true);
+  const tall = bubbles.find((b) => b.dialogue === '長いセリフ')!;
+  assert.ok(tall.h > tall.w, '縦長');
+  const n = r.notes[0];
+  for (const w of ['・背景：集中線', '・枠：なし', 'ミニキャラ（2頭身）', '画面外の声', '「バタン」', '大声']) assert.ok(n.includes(w), w + '\n' + n);
+  const lines = n.slice(n.lastIndexOf('【セリフ一覧】'));
+  assert.ok(lines.includes('えっ！') && !lines.includes('バタン'), '擬音はセリフ一覧に入らない');
+  // 書き方の説明に新しい項目が入っている・知らない値は知らせる
+  for (const w of ['"bg"', 'electric', 'body', '"sfx"', 'voice']) assert.ok(draftGuide().includes(w), w);
+  const bad = { ...raw, pages: [{ page: 1, rows: [{ panels: [{ bg: 'rainbow', frame: 'dashed', sfx: [{ word: '', x: 0.5, y: 0.5 }], figures: [{ who: 'A', x: 0.5, y: 0.5, pose: 'stand', shot: 'aerial', body: 'sd5' }], bubbles: [{ who: 'A', x: 0.5, y: 0.5, voice: 'whisper' }] }] }] }] };
+  try {
+    draftToNameToolFile(bad, 'x');
+    assert.fail('通ってはいけない');
+  } catch (e) {
+    const m = (e as DraftError).problems.join('\n');
+    for (const w of ['bg「rainbow」', 'frame', '擬音の word', 'shot「aerial」', 'body「sd5」', 'voice「whisper」']) assert.ok(m.includes(w), w);
+  }
 });
 
 await t('画像ネームの設計メモ：知らないポーズ・話者などは、日本語でまとめて知らせる', async () => {

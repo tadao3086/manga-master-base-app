@@ -47,7 +47,14 @@ export interface Panel {
   textName: string;
   /** カメラ指定（俯瞰・あおりなど）。絵は変えず、補助情報シートに書き出す */
   camera?: string;
+  /** コマの背景の演出（1.35.0〜）。無ければふつう（背景は作画AIに任せる）。画像ネームにも描き、補助情報シートにも書く */
+  bg?: PanelBg;
+  /** 'none'＝枠なし（1.35.0〜）。画像ネームでは枠線を描かない（編集画面では点線で見せる） */
+  frame?: 'none';
 }
+
+/** コマの背景の演出：白場・グラデーション・ベタ・集中線・柄トーン・シルエット */
+export type PanelBg = 'blank' | 'gradient' | 'beta' | 'speed' | 'tone' | 'silhouette';
 
 /**
  * 簡易ポーズの関節角度（度）。必要最小限のみ。
@@ -71,7 +78,14 @@ export interface PoseJoints {
   torsoLen: number;
   /** 太ももの長さの倍率（正面向きで座るなど、手前に向いた脚の表現用） */
   thighLen: number;
+  /** 頭の大きさの倍率（1.37.0〜。体型から計算するだけで、保存しない） */
+  headK?: number;
+  /** 首から下の長さの倍率（1.37.0〜。体型から計算するだけで、保存しない） */
+  bodyK?: number;
 }
+
+/** 体型（1.37.0〜）。無ければふつう。sd3＝3頭身、sd2＝2頭身のミニキャラ */
+export type BodyType = 'sd3' | 'sd2';
 
 /** 体の向き（斜め・横・斜め後ろは右向きが基準。左向きは flipX） */
 export type FigureView = 'front' | 'front3q' | 'side' | 'back3q' | 'back';
@@ -84,10 +98,17 @@ export type PartKind =
   | 'face-front' | 'face-front3q' | 'face-side' | 'face-back3q' | 'face-back'
   | 'eyes' | 'mouth'
   | 'hand-open' | 'hand-fist' | 'hand-point' | 'hand-grab'
-  | 'foot-side' | 'foot-front';
+  | 'foot-side' | 'foot-front'
+  | 'icon-face';
 
 /** 吹き出しの形 */
-export type BubbleShape = 'ellipse' | 'round' | 'jagged' | 'rect' | 'cloud' | 'dotted' | 'wavy' | 'flash' | 'uni';
+export type BubbleShape = 'ellipse' | 'round' | 'jagged' | 'rect' | 'cloud' | 'dotted' | 'wavy' | 'flash' | 'uni' | 'double' | 'electric' | 'sfx';
+
+/** 擬音（描き文字）の書き方（1.36.0〜） */
+export type SfxStyle = 'bold' | 'thin' | 'slant' | 'faded' | 'outline';
+
+/** 声の大きさ（1.36.0〜）。無ければふつう */
+export type Voice = 'small' | 'loud';
 
 /** しっぽの種類 */
 export type TailType = 'normal' | 'bubbles' | 'none';
@@ -111,10 +132,14 @@ export interface Figure {
   locked: boolean;
   /** 所属コマを手動で決めた（動かしても自動で変えない） */
   panelFixed?: boolean;
-  /** このコマでの服装（MANGA BLOCKING 1.31.0〜。例：パジャマ（水色のしましま上下））。空なら基本の服（参照画像） */
+  /** このコマでの服装（1.31.0〜。例：パジャマ（水色のしましま上下））。MANGA MASTER BASE の下書きから入る。空なら基本の服（参照画像） */
   outfit?: string;
-  /** このコマでだれを見ているか（MANGA BLOCKING 1.32.0〜）。見る相手のキャラID、または 'reader'（読者を見る）。MANGA MASTER BASE の下書きから入る */
+  /** このコマでだれを見ているか（1.32.0〜）。見る相手のキャラID、または 'reader'（読者を見る）。MANGA MASTER BASE の下書きから入る */
   lookAt?: string;
+  /** ロング（引き）で置いた印（1.37.0〜）。ショットの帯の表示と補助情報シート用 */
+  shot?: 'long';
+  /** 体型（1.37.0〜）。ミニキャラ（SD）のときだけ */
+  body?: BodyType;
 }
 
 export interface Bubble {
@@ -136,8 +161,18 @@ export interface Bubble {
   narration?: boolean;
   /** 使わない（1.16 までの名残）。古いデータとの互換のためだけに残す。表示・出力しない（セリフは dialogue） */
   text: string;
-  /** この吹き出しのセリフ（MANGA BLOCKING 1.17.0〜）。画像ネームのPNGには描かない */
+  /** この吹き出しのセリフ（1.17.0〜）。無い・空なら「セリフ未入力」。画像ネームのPNGには描かない（吹き出しは常に空） */
   dialogue?: string;
+  /** 声の大きさ（1.36.0〜）。補助情報シートに書く。無ければふつう */
+  voice?: Voice;
+  /** この吹き出しだけ、コマの枠からはみ出してよい（1.36.0〜） */
+  overflow?: boolean;
+  /** 画面外の声（1.36.0〜）。しっぽをコマの外へ向け、枠で切らない */
+  offscreen?: boolean;
+  /** つなげる相手の吹き出し（連結、1.36.0〜）。同じページの吹き出しのID */
+  linkTo?: string;
+  /** shape='sfx'（擬音の置き場所）のときの書き方。言葉は dialogue に入れる（画像ネームには描かない） */
+  sfxStyle?: SfxStyle;
   locked: boolean;
   /** 所属コマを手動で決めた（動かしても自動で変えない） */
   panelFixed?: boolean;
@@ -172,6 +207,8 @@ export interface ProjectDoc {
   figures: Record<string, Figure>;
   bubbles: Record<string, Bubble>;
   parts: Record<string, PartCloseup>;
+  /** アプリに入っているサンプル作品の印（ホームの「サンプルをまとめて消す」で消える） */
+  isSample?: boolean;
 }
 
 export interface ProjectSummary {
