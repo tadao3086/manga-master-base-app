@@ -7,6 +7,7 @@ import { draftGuide } from './nameDraft';
 import { checkGuide, type RecheckLine } from './nameCheck';
 import { outfitGuide } from './cbFields';
 import { enshutsuDraftMap, enshutsuGuide } from './enshutsu';
+import { pageAimGuide } from './komaRules';
 
 /** 視線の書き方（0.58.0）。テキストネーム・整合性チェック・画像ネームの下書きの依頼に入る */
 export function gazeGuide(): string {
@@ -234,7 +235,7 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
             .join('\n'),
         }
       : {}),
-    ...(r.purpose === 'textname' ? { extra: [outfitGuide(), gazeGuide(), enshutsuGuide()].join('\n') } : {}),
+    ...(r.purpose === 'textname' ? { extra: [pageAimGuide(), outfitGuide(), gazeGuide(), enshutsuGuide()].join('\n') } : {}),
     ...(r.purpose === 'namedraft'
       ? {
           extra: [

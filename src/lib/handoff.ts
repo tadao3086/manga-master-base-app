@@ -1,5 +1,6 @@
 // 引き継ぎ資料の組み立て（画面に依らない）。何を入れるかは頼む内容ごとの決まり＋本人の入れる／外す。
 import { REQUEST_PURPOSE_LABEL, type RequestPurpose, type Rule } from '../db/types';
+import { komaRulesText, komaUse } from './komaRules';
 
 export interface HandoffOfficial {
   label: string;
@@ -41,12 +42,13 @@ export interface HandoffData {
   extra?: string; // 頼む内容ごとの追加の説明（画像ネームの下書きの書き方など）
 }
 
-export type SectionKey = 'design' | 'official' | 'cast' | 'rules' | 'foreshadow' | 'timeline' | 'memory' | 'decisions';
+export type SectionKey = 'design' | 'official' | 'cast' | 'rules' | 'koma' | 'foreshadow' | 'timeline' | 'memory' | 'decisions';
 export const SECTION_LABEL: Record<SectionKey, string> = {
   design: '作品の設計',
   official: '正式版（参照版）',
   cast: '登場キャラ',
   rules: '制作ルール',
+  koma: 'コマ割りの決まり',
   foreshadow: '伏線',
   timeline: '時系列',
   memory: '制作記憶（承認済み）',
@@ -56,6 +58,7 @@ export const SECTION_KEYS = Object.keys(SECTION_LABEL) as SectionKey[];
 
 /** 頼む内容ごとに、最初から入れる項目 */
 export function defaultOn(purpose: RequestPurpose, key: SectionKey): boolean {
+  if (key === 'koma') return komaUse(purpose) !== null;
   if (purpose === 'imagename' || purpose === 'namedraft') return key === 'official' || key === 'cast' || key === 'rules';
   return true;
 }
@@ -100,6 +103,8 @@ export function sectionText(d: HandoffData, key: SectionKey): string | null {
         : null;
     case 'rules':
       return d.rules.length ? d.rules.map((r) => `- ${r.title}：${r.text.replace(/\n+/g, ' ')}`).join('\n') : null;
+    case 'koma':
+      return komaRulesText(d.purpose);
     case 'foreshadow':
       return d.foreshadows.length ? d.foreshadows.map((f) => `- ${f.title}（${f.status}${f.where ? `・${f.where}` : ''}）${f.detail ? `：${f.detail.replace(/\n+/g, ' ')}` : ''}`).join('\n') : null;
     case 'timeline':
