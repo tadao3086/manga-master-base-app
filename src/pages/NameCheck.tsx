@@ -67,7 +67,8 @@ function NoResult({ episodeId, kind }: { episodeId: string; kind: CheckKind }) {
 }
 
 export default function NameCheckView({ episodeId, itemId, kind = 'namecheck' }: { episodeId: string; itemId?: string; kind?: CheckKind }) {
-  const { data, error, reload } = useAsync(() => loadCheckScreen(episodeId, itemId, kind), [episodeId, itemId, kind]);
+  // 結果がないときの null と、読み込み中の null を分けるため、包んで返す
+  const { data: got, error, reload } = useAsync(async () => ({ screen: await loadCheckScreen(episodeId, itemId, kind) }), [episodeId, itemId, kind]);
   const [cat, setCat] = useState('');
   const [skipping, setSkipping] = useState<Finding | null>(null);
   const [editing, setEditing] = useState<Finding | null>(null);
@@ -75,7 +76,8 @@ export default function NameCheckView({ episodeId, itemId, kind = 'namecheck' }:
   const [manualNote, setManualNote] = useState<string[] | null>(null);
 
   if (error) return <p className="error">{error}</p>;
-  if (data === null) return <p className="muted">読み込み中…</p>;
+  if (got === null) return <p className="muted">読み込み中…</p>;
+  const data = got.screen;
   if (!data && !itemId) return <NoResult episodeId={episodeId} kind={kind} />;
   if (!data)
     return (
