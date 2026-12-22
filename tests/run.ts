@@ -47,8 +47,8 @@ import { buildDrawingText, pickInstructions } from '../src/lib/drawingKit';
 import { normalize, searchDocs } from '../src/lib/search';
 import { getEpisode, createChapter, listChapters, moveChapter, renameChapter, trashChapter, addProposal, createEpisode, listAdoptions, listProposals, setProposalStatus, summarize, trashEpisode, trashProposal, updateEpisode } from '../src/db/manga';
 
-import { applyCheckFixes, loadCheckScreen, nameCheckState, saveCheckReview } from '../src/db/nameCheck';
-import { CHECK_CATEGORIES, applyFixes, check1Items, pageFromPlace, parseFindings, summaryLine } from '../src/lib/nameCheck';
+import { applyCheckFixes, checkImagesOf, loadCheckScreen, markHandFixed, nameCheckState, saveCheckReview } from '../src/db/nameCheck';
+import { CHECK_CATEGORIES, applyFixes, check1Items, checkGuide, pageFromPlace, parseFindings, stageItems, summaryLine } from '../src/lib/nameCheck';
 
 let passed = 0;
 async function t(name: string, fn: () => Promise<void>) {
@@ -2273,6 +2273,126 @@ await t('整合性チェック①：依頼文・受け取り・指摘ごとの�
   assert.equal(pr.findings[0].after, 'C');
   assert.equal(applyFixes('x「A」y', [{ key: '1', before: '「A」', after: '「B」' }]).content, 'x「B」y');
   assert.equal(pageFromPlace('表紙'), null);
+  await trashWork(w.id);
+});
+
+await t('整合性チェック②③：画像ネーム・完成原稿の依頼文・絵・直す資料ごとの反映', async () => {
+  assert.equal(stageItems(1).length, 73);
+  assert.ok(stageItems(2).length > 20 && stageItems(3).length > 10);
+  const g2 = checkGuide({ stage: 2 });
+  assert.ok(g2.includes('整合性チェックのやり方（画像ネーム）') && g2.includes('直す資料') && g2.includes('BLOCKING'));
+  assert.ok(!g2.includes('（指定）'));
+  const g3 = checkGuide({ stage: 3 });
+  assert.ok(g3.includes('（完成原稿）') && g3.includes('吹き出しが空なのは正しい'));
+  assert.equal(checkGuide({}), checkGuide({ stage: 1 })); // ①は今までと同じ
+
+  const w = await createWork('絵のチェックの作品');
+  const ep = await createEpisode(w.id, { pageCount: 3 });
+  await assert.rejects(() => createRequest({ workId: w.id, episodeId: ep.id, purpose: 'imagecheck' }), /画像ネーム/);
+  const img = (n: number) => new Blob([new Uint8Array([137, 80, 78, 71, n])], { type: 'image/png' });
+  const tn = await addProposal(ep.id, { kind: 'textname', page: 1, ai: 'Claude', content: '■上段\nミオが話しかける。\n・ミオ「ねえ」\n' });
+  await setProposalStatus(tn.id, 'adopted');
+  const im = await addProposal(ep.id, { kind: 'imagename', page: 1, ai: 'MANGA BLOCKING', content: '上段：ミオが正面を向く。\n下段：パパが笑う。', image: img(1) });
+  await setProposalStatus(im.id, 'adopted');
+  // 2ページは画像ネームの案だけ（まだ正式版ではない）、3ページは何もない
+  await addProposal(ep.id, { kind: 'imagename', page: 2, ai: 'MANGA BLOCKING', content: 'x', image: img(2) });
+  const pics = await checkImagesOf(ep.id, 'imagecheck');
+  assert.deepEqual(pics.images.map((x) => x.page), [1, 2]);
+  assert.deepEqual(pics.missing, [3]);
+  assert.equal(pics.images[0].from, '正式版の画像ネーム');
+  assert.deepEqual((await checkImagesOf(ep.id, 'artcheck')).missing, [1, 2, 3]);
+
+  const req = await createRequest({ workId: w.id, episodeId: ep.id, purpose: 'imagecheck' });
+  assert.equal(req.page, null);
+  assert.equal((await nameCheckState((await getEpisode(ep.id))!, 'imagecheck')).kind, 'requested');
+  assert.equal((await nameCheckState((await getEpisode(ep.id))!)).kind, 'none'); // ①とは別
+  const h = await gatherHandoff(req);
+  const text = currentText(req, h);
+  assert.ok(text.includes('整合性チェックのやり方（画像ネーム）'));
+  assert.ok(text.includes('1ページのテキストネーム') && text.includes('1ページの画像ネームのプロンプト'));
+  assert.ok(text.includes('kind: imagecheck'));
+  assert.ok(text.includes('3ページは正式版のテキストネームも画像ネームのプロンプトもありません'));
+  assert.ok(!text.includes('## 時系列')); // 絵のチェックは資料を絞る
+  await markSent(req.id, text, refVersionsOf(h));
+
+  const reply = [
+    '---',
+    `requestId: ${req.id}`,
+    'kind: imagecheck',
+    'sourceAI: Claude',
+    '---',
+    '## 指摘1',
+    '- 場所: 1ページ 上段',
+    '- 項目: 演出とコマの見せ方／視線',
+    '- 重さ: 要修正',
+    '- 直す資料: 画像ネーム',
+    '- 問題: 話しかけるミオが正面を向いている。',
+    '- 修正前: 上段：ミオが正面を向く。',
+    '- 修正案: 上段：ミオがパパの方を向く。',
+    '',
+    '## 指摘2',
+    '- 場所: 1ページ 上段',
+    '- 項目: 服・持ち物・状態のつながり／衣装',
+    '- 重さ: 注意',
+    '- 直す資料: テキストネーム',
+    '- 問題: 服の指定がない。',
+    '- 修正前: ミオが話しかける。',
+    '- 修正案: ミオが話しかける。服装：パジャマ。',
+    '',
+    '## 指摘3',
+    '- 場所: 1ページ 下段',
+    '- 項目: 読む順と吹き出し／隠れる所',
+    '- 重さ: 注意',
+    '- 直す資料: BLOCKING',
+    '- 問題: 吹き出しがパパの顔にかかる。吹き出しを左へ寄せる。',
+    '',
+    '## 指摘4',
+    '- 場所: 1ページ 下段',
+    '- 項目: 演出とコマの見せ方／表情',
+    '- 重さ: 注意',
+    '- 問題: 直す資料が書かれていない指摘。',
+    '- 修正前: 下段：パパが笑う。',
+    '- 修正案: 下段：パパが照れて笑う。',
+  ].join('\n');
+  const [item] = await ingest(reply);
+  assert.equal(item.kind, 'imagecheck');
+  assert.equal(item.episodeId, ep.id);
+  assert.equal(item.title, '整合性チェック（画像ネーム） 第1話 指摘4件');
+  const res = parseFindings(item.body);
+  assert.deepEqual(res.findings.map((f) => f.target), ['imagename', 'textname', 'blocking', null]);
+  const scr = await loadCheckScreen(ep.id, undefined, 'imagecheck');
+  assert.equal(scr?.kind, 'imagecheck');
+  assert.equal(scr?.lastImageNo[1], 1);
+  assert.equal(await loadCheckScreen(ep.id, undefined, 'artcheck'), null);
+
+  for (const k of ['1', '2', '4']) await saveCheckReview(item.id, k, { status: 'adopt' });
+  await markHandFixed(item.id, '3');
+  const out = await applyCheckFixes(item.id);
+  assert.deepEqual(out.pages, [{ page: 1, no: 2 }]);
+  assert.deepEqual(out.imagePages, [{ page: 1, no: 2 }]);
+  assert.deepEqual(out.manual, []);
+  const ti = await getOfficial(ep.id, 'textname', 1);
+  assert.ok(ti.current?.content.includes('服装：パジャマ'));
+  const ii = await getOfficial(ep.id, 'imagename', 1);
+  assert.equal(ii.current?.content, '上段：ミオがパパの方を向く。\n下段：パパが照れて笑う。');
+  assert.equal(ii.current?.sourceAi, 'Claude（指摘1・4）');
+  const st = await nameCheckState((await getEpisode(ep.id))!, 'imagecheck');
+  assert.equal(st.kind, 'done');
+  // 反映で作った版は案を持たないが、絵は前の版の案から探せる
+  assert.equal((await checkImagesOf(ep.id, 'imagecheck')).images[0].from, '正式版の画像ネーム');
+  // 再チェックは②の結果を引き継ぐ（①には入らない）
+  const again = await createRequest({ workId: w.id, episodeId: ep.id, purpose: 'imagecheck' });
+  assert.equal(again.recheck?.length, 4);
+
+  // ③完成原稿：採用した絵を選ぶ
+  const a1 = await addProposal(ep.id, { kind: 'finalart', page: 1, ai: 'ChatGPT', content: '', image: img(5) });
+  await addProposal(ep.id, { kind: 'finalart', page: 1, ai: 'ChatGPT', content: '', image: img(6) });
+  await setProposalStatus(a1.id, 'adopted');
+  const arts = await checkImagesOf(ep.id, 'artcheck');
+  assert.equal(arts.images[0].from, '採用した完成原稿');
+  assert.equal(arts.images[0].image.size, 5);
+  const artReq = await createRequest({ workId: w.id, episodeId: ep.id, purpose: 'artcheck' });
+  assert.ok(currentText(artReq, await gatherHandoff(artReq)).includes('整合性チェックのやり方（完成原稿）'));
   await trashWork(w.id);
 });
 

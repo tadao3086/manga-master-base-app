@@ -1,6 +1,8 @@
 // 制作依頼：引き継ぎ資料を組み立て、確認してからコピー／.md保存で渡す
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { nameCheckState } from '../db/nameCheck';
+import { isCheckKind } from '../lib/nameCheck';
+import CheckImages from '../components/CheckImages';
 import { createRequest, currentText, gatherHandoff, getRequest, listRequests, markSent, refStatus, refVersionsOf, requestOutcomes, requestTitle, trashRequest, updateRequest, type RequestOutcome } from '../db/requests';
 import { slotHref } from '../db/searchIndex';
 import { listWorks } from '../db/repo';
@@ -12,7 +14,7 @@ import { ruleLevel } from '../db/rules';
 import { navigate } from '../lib/router';
 import { Card, Confirm, Modal, PagePicker, fmtDate, toast, useAsync } from '../components/ui';
 
-const PURPOSES: RequestPurpose[] = ['story', 'textname', 'imagename', 'namecheck', 'namedraft', 'free', 'check'];
+const PURPOSES: RequestPurpose[] = ['story', 'textname', 'imagename', 'namecheck', 'namedraft', 'imagecheck', 'artcheck', 'free', 'check'];
 
 function useTargets() {
   return useAsync(async () => {
@@ -270,16 +272,16 @@ export function RequestEditor({ id }: { id: string }) {
         <p className="muted small">{r.status === 'sent' ? `${fmtDate(r.sentAt)} に送りました（もう一度送ると、最後に送った文を残します）` : '下書き（まだ送っていません）'}</p>
       </div>
 
-      {r.status === 'sent' && r.purpose === 'namecheck' && r.episodeId && (
+      {r.status === 'sent' && isCheckKind(r.purpose) && r.episodeId && (
         <Card title="届いた返事">
           <p className="muted small">AIの返事を振り分け窓口の「生成したテキストを取り込む」で取り込むと、チェック結果の画面で指摘ごとに採用・見送りを決められます。</p>
-          <button className="btn wide" onClick={() => navigate(`/episodes/${r.episodeId}/namecheck`)}>
+          <button className="btn wide" onClick={() => navigate(`/episodes/${r.episodeId}/${r.purpose}`)}>
             チェック結果を見る
           </button>
         </Card>
       )}
 
-      {r.status === 'sent' && r.purpose !== 'namecheck' && (
+      {r.status === 'sent' && !isCheckKind(r.purpose) && (
         <Card title="届いた返事と採用状況">
           {!data.out || (data.out.proposals.length === 0 && data.out.pending.length === 0) ? (
             <p className="muted small">まだ届いていません。AIの答えを振り分け窓口の「生成したテキストを取り込む」で取り込み、「案として登録」すると、ここに並びます。</p>
@@ -349,7 +351,7 @@ export function RequestEditor({ id }: { id: string }) {
         {data.checkState && data.checkState !== 'done' && (
           <p className="warn-text small">⚠ この話は、整合性チェック（テキストネーム）がまだです。話の画面のカードから頼めます（このまま下書きを頼むこともできます）。</p>
         )}
-        {r.purpose === 'namecheck' && (
+        {isCheckKind(r.purpose) && (
           <label className="field">
             <span className="field-label">わざとの所（直さないでほしい所）</span>
             <textarea
@@ -369,7 +371,7 @@ export function RequestEditor({ id }: { id: string }) {
             <span className="muted small">空でもかまいません。1行に1つ書きます。前回「わざと」で見送った指摘は、ここに自動で入ります。</span>
           </label>
         )}
-        {r.purpose === 'namecheck' && <span className="field-label">頼む文</span>}
+        {isCheckKind(r.purpose) && <span className="field-label">頼む文</span>}
         <textarea
           className="input textarea"
           rows={4}
@@ -487,6 +489,10 @@ export function RequestEditor({ id }: { id: string }) {
           </>
         )}
       </Card>
+
+      {(r.purpose === 'imagecheck' || r.purpose === 'artcheck') && r.episodeId && h.episodeNumber !== null && (
+        <CheckImages episodeId={r.episodeId} epNo={h.episodeNumber} kind={r.purpose} step="4" />
+      )}
 
       {!editing && (
         <div className="stack-btns">

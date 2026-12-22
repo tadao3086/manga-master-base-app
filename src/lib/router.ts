@@ -19,8 +19,8 @@ export function parse(path: string): Route {
   if (e) return { name: 'episode', params: { id: e[1] } };
   const st = p.match(/^\/episodes\/([\w-]+)\/story$/);
   if (st) return { name: 'slot', params: { id: st[1], kind: 'story', page: '' } };
-  const nc = p.match(/^\/episodes\/([\w-]+)\/namecheck(?:\/([\w-]+))?$/);
-  if (nc) return { name: 'namecheck', params: { id: nc[1], item: nc[2] ?? '' } };
+  const nc = p.match(/^\/episodes\/([\w-]+)\/(namecheck|imagecheck|artcheck)(?:\/([\w-]+))?$/);
+  if (nc) return { name: 'namecheck', params: { id: nc[1], kind: nc[2], item: nc[3] ?? '' } };
   const pg = p.match(/^\/episodes\/([\w-]+)\/p\/(\d+)\/(textname|imagename|finalart)$/);
   if (pg) return { name: 'slot', params: { id: pg[1], kind: pg[3], page: pg[2] } };
   if (p === '/inbox') return { name: 'inbox', params: {} };

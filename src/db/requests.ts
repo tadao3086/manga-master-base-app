@@ -5,6 +5,7 @@ import { composeHandoff } from '../lib/bundle';
 import { buildBundle } from './bundle';
 import { CHECK_INSTRUCTION } from './check';
 import { nameCheckPrefill } from './nameCheck';
+import { checkKindLabel, isCheckKind } from '../lib/nameCheck';
 import { KIND_LABEL, type Episode, type InboxItem, type Manuscript, type ProductionRequest, type Proposal, type ProposalKind, type RequestPurpose, type TrashItem, type Work } from './types';
 
 const DEFAULT_INSTRUCTION: Record<RequestPurpose, (ep: number | null, page: number | null) => string> = {
@@ -14,6 +15,8 @@ const DEFAULT_INSTRUCTION: Record<RequestPurpose, (ep: number | null, page: numb
   free: () => '',
   check: () => CHECK_INSTRUCTION,
   namecheck: (ep) => `第${ep}話の全ページの正式版テキストネームを、漫画として整合性チェックしてください。直す所だけを、下の形で指摘してください。`,
+  imagecheck: (ep) => `第${ep}話の画像ネーム（添えた画像）を、テキストネームと画像ネームのプロンプトと見比べて、漫画として整合性チェックしてください。直す所だけを、下の形で指摘してください。`,
+  artcheck: (ep) => `第${ep}話の完成原稿（添えた画像）を、テキストネームと画像ネームのプロンプトと見比べて、漫画として整合性チェックしてください。直す所だけを、下の形で指摘してください。`,
   namedraft: (ep) => `第${ep}話の全ページの正式版テキストネームから、MANGA BLOCKINGで読み込める画像ネームの下書き（設計メモ）を作ってください。`,
 };
 
@@ -48,6 +51,8 @@ async function checkTarget(i: { workId: string; episodeId?: string | null; page?
   const needPage = i.purpose === 'textname' || i.purpose === 'imagename';
   if (i.purpose === 'namecheck' && ep && !Object.keys(ep.official ?? {}).some((k) => k.startsWith('textname|')))
     throw new Error('この話には、正式版のテキストネームがまだありません。テキストネームを採用してから頼んでください。');
+  if ((i.purpose === 'imagecheck' || i.purpose === 'artcheck') && ep && !Object.keys(ep.official ?? {}).some((k) => k.startsWith('textname|') || k.startsWith('imagename|')))
+    throw new Error('この話には、正式版のテキストネームも画像ネームもまだありません。採用してから頼んでください。');
   if (needPage && !i.page) throw new Error('どのページの依頼か選んでください。');
   if (i.page && ep && (i.page < 1 || i.page > ep.pageCount)) throw new Error(`ページは1〜${ep.pageCount}で選んでください。`);
   return { ep, page: needPage || (i.purpose === 'free' && ep) ? (i.page ?? null) : null };
@@ -74,9 +79,9 @@ export async function createRequest(i: NewRequest): Promise<ProductionRequest> {
     createdAt: t,
     updatedAt: t,
   };
-  if (i.purpose === 'namecheck' && ep) {
+  if (isCheckKind(i.purpose) && ep) {
     // 前回の「わざと」と、前回の指摘・判断を引き継ぐ（再チェック）
-    const pre = await nameCheckPrefill(ep.id);
+    const pre = await nameCheckPrefill(ep.id, i.purpose);
     r.intentional = pre.intentional;
     if (pre.recheck.length) r.recheck = pre.recheck;
   }
@@ -130,7 +135,7 @@ export function refVersionsOf(data: HandoffData): ProductionRequest['refVersions
 }
 
 export function requestTitle(r: ProductionRequest, work?: Work, ep?: Episode | null): string {
-  const kind = r.purpose === 'free' ? 'そのほか' : r.purpose === 'check' ? '整合性の確認' : r.purpose === 'namedraft' ? '画像ネームの下書き' : r.purpose === 'namecheck' ? '整合性チェック（テキストネーム）' : KIND_LABEL[r.purpose];
+  const kind = r.purpose === 'free' ? 'そのほか' : r.purpose === 'check' ? '整合性の確認' : r.purpose === 'namedraft' ? '画像ネームの下書き' : isCheckKind(r.purpose) ? checkKindLabel(r.purpose) : KIND_LABEL[r.purpose];
   return [work?.title ?? '作品？', ep ? `第${ep.number}話` : '', r.page ? `${r.page}p` : '', kind].filter(Boolean).join(' / ');
 }
 

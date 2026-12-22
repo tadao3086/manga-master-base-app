@@ -1253,3 +1253,11 @@ select.input { appearance: auto; background: #fff; }
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+
+/* 整合性チェック ①②③（2026-12-22〜） */
+.check-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.check-tabs .pick { padding: 2px 4px; font-size: 13px; line-height: 1.2; }
+@media (max-width: 400px) { .check-tabs .pick { font-size: 12px; } }
+.finding-target { margin: 2px 0 6px; color: var(--ink); font-weight: 700; }
+.check-stage + .check-stage { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--soft); }
+.check-stage-name { margin: 0 0 2px; font-weight: 800; font-size: 14px; }

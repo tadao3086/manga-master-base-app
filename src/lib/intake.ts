@@ -65,6 +65,8 @@ const KIND_ALIAS: [RegExp, InboxKind][] = [
   [/^(other|memo|メモ|議論|資料|その他)$/i, 'other'],
   [/^(namedraft|name[\s_-]?draft|画像ネームの下書き|ネームの下書き|下書き)$/i, 'namedraft'],
   [/^(namecheck|name[\s_-]?check|整合性チェック|整合性チェック[（(]テキストネーム[)）])$/i, 'namecheck'],
+  [/^(imagecheck|image[\s_-]?check|整合性チェック[（(]画像ネーム[)）])$/i, 'imagecheck'],
+  [/^(artcheck|art[\s_-]?check|整合性チェック[（(]完成原稿[)）])$/i, 'artcheck'],
 ];
 
 export function normKind(v: string | undefined): InboxKind | null {
@@ -315,8 +317,8 @@ export function makeTemplate(t: {
   return [
     t.kind === 'namedraft'
       ? '【返し方のお願い】回答の先頭に、次の --- から --- までの見出しをそのまま付けてください（sourceAI だけあなたの名前に書き換えてください）。本文には、全ページ分をまとめた設計メモの JSON だけを入れてください。'
-      : t.kind === 'namecheck'
-        ? '【返し方のお願い】回答の先頭に、次の --- から --- までの見出しをそのまま付けてください（sourceAI だけあなたの名前に書き換えてください）。本文には、上の「返事の本文の形」のとおりに指摘だけを書いてください（直したテキストネームの全文は書かない）。'
+      : t.kind === 'namecheck' || t.kind === 'imagecheck' || t.kind === 'artcheck'
+        ? '【返し方のお願い】回答の先頭に、次の --- から --- までの見出しをそのまま付けてください（sourceAI だけあなたの名前に書き換えてください）。本文には、上の「返事の本文の形」のとおりに指摘だけを書いてください（直したテキストネームや画像ネームの全文は書かない）。'
         : '【返し方のお願い】回答の先頭に、次の --- から --- までの見出しをそのまま付けてください（sourceAI だけあなたの名前に書き換えてください）。複数ページ分を返すときは、ページごとに見出しを付けて続けてください。',
     '',
     ...lines,

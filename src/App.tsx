@@ -6,6 +6,7 @@ import Settings from './pages/Settings';
 import Library from './pages/Library';
 import EpisodeView from './pages/EpisodeView';
 import NameCheckView from './pages/NameCheck';
+import type { CheckKind } from './lib/nameCheck';
 import SlotView from './pages/SlotView';
 import FinalArtView from './pages/FinalArtView';
 import CharactersPage from './pages/CharacterBase';
@@ -141,7 +142,14 @@ function Page({ route }: { route: Route }) {
     case 'episode':
       return <EpisodeView id={route.params.id} />;
     case 'namecheck':
-      return <NameCheckView key={`${route.params.id}/${route.params.item}`} episodeId={route.params.id} itemId={route.params.item || undefined} />;
+      return (
+        <NameCheckView
+          key={`${route.params.id}/${route.params.kind}/${route.params.item}`}
+          episodeId={route.params.id}
+          kind={route.params.kind as CheckKind}
+          itemId={route.params.item || undefined}
+        />
+      );
     case 'slot':
       if (route.params.kind === 'finalart') return <FinalArtView key={`${route.params.id}-${route.params.page}`} episodeId={route.params.id} page={Number(route.params.page)} />;
       // ページや種類が変わったら作り直す（前のページの編集中の文を次のページへ持ち越さないため）

@@ -15,10 +15,11 @@ import { navigate } from '../lib/router';
 import { Card, Confirm, Modal, PagePicker, fmtDate, toast, useAsync } from '../components/ui';
 import { DraftError, checkDraft, draftToNameToolFile } from '../lib/nameDraft';
 import { saveFile } from '../lib/saveFile';
+import { isCheckKind } from '../lib/nameCheck';
 import { linkStatus, sendToBlocking } from '../db/blockingLink';
 import { LITE } from '../lib/mode';
 
-const KIND_NAME: Record<InboxKind, string> = { ...KIND_LABEL, other: 'メモ・議論（資料）', namedraft: '画像ネームの下書き（1話分）', namecheck: '整合性チェックの結果' };
+const KIND_NAME: Record<InboxKind, string> = { ...KIND_LABEL, other: 'メモ・議論（資料）', namedraft: '画像ネームの下書き（1話分）', namecheck: '整合性チェックの結果', imagecheck: '整合性チェック（画像ネーム）の結果', artcheck: '整合性チェック（完成原稿）の結果' };
 type Tab = 'pending' | 'filed' | 'archived' | 'dismissed';
 
 function useTargets() {
@@ -88,9 +89,9 @@ export default function Inbox() {
   const items = list.data ?? [];
   const count = (s: InboxStatus) => items.filter((x) => x.status === s).length;
   const shown = items.filter((x) => x.status === tab);
-  const ready = items.filter((x) => x.status === 'pending' && !x.problems.length && x.episodeId && x.kind && x.kind !== 'other' && x.kind !== 'namedraft' && x.kind !== 'namecheck').length;
+  const ready = items.filter((x) => x.status === 'pending' && !x.problems.length && x.episodeId && x.kind && x.kind !== 'other' && x.kind !== 'namedraft' && !isCheckKind(x.kind)).length;
   const reload = () => (list.reload(), tg.reload());
-  const canFile = (it: InboxItem) => it.status === 'pending' && !it.problems.length && !!it.episodeId && !!it.kind && it.kind !== 'other' && it.kind !== 'namedraft' && it.kind !== 'namecheck';
+  const canFile = (it: InboxItem) => it.status === 'pending' && !it.problems.length && !!it.episodeId && !!it.kind && it.kind !== 'other' && it.kind !== 'namedraft' && !isCheckKind(it.kind);
   // 案として登録して、その案の画面をそのまま開く（採用ボタンがすぐ押せる）
   const fileAndOpen = async (it: InboxItem) => {
     try {
@@ -186,7 +187,7 @@ export default function Inbox() {
 
       {shown.map((it) => {
         const isDraft = it.kind === 'namedraft';
-        const isCheck = it.kind === 'namecheck';
+        const isCheck = isCheckKind(it.kind);
         const checkOk = isCheck && !it.problems.length && !!it.episodeId;
         const isReady = !it.problems.length && !!it.episodeId && !!it.kind && it.kind !== 'other' && !isDraft && !isCheck;
         const draftOk = isDraft && !it.problems.length && !!it.episodeId;
@@ -285,7 +286,7 @@ export default function Inbox() {
                 </button>
               )}
               {isCheck && (
-                <button className={checkOk && it.status === 'pending' ? 'btn small adopt' : 'btn small'} disabled={!checkOk} onClick={() => navigate(`/episodes/${it.episodeId}/namecheck/${it.id}`)}>
+                <button className={checkOk && it.status === 'pending' ? 'btn small adopt' : 'btn small'} disabled={!checkOk} onClick={() => navigate(`/episodes/${it.episodeId}/${it.kind}/${it.id}`)}>
                   結果を見る
                 </button>
               )}

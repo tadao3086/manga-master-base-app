@@ -1,6 +1,6 @@
 import type { StoredImage } from '../lib/storedImage';
 // 保存データの形。形を変えたら DATA_FORMAT_VERSION を上げ、古いデータを読み替えて消えないようにする。
-export const DATA_FORMAT_VERSION = 15; // v15：作品の表紙画像（works の cover。任意・1枚。追加のみ） / v14：整合性チェック（テキストネーム）の依頼の「わざとの所」・前回の結果、受信箱の指摘ごとの判断と反映の記録、原稿版の理由 check（追加のみ） / v13：この端末で作ったキャラ（ownChars。CHARACTER BASE を使わずに作るキャラ。画像1枚つき（任意）。追加のみ） / v12：ページごとの作画用の参考画像（pageRefs、1ページ10枚まで） / v2：話と案 / v3：作品の設計・章 / v4：正式版（manuscripts）・正式版の印（話の official）・公開済み（話の published） / v5：部分採用の記録（原稿版の baseManuscriptId・mergedFrom・partialProposalIds） / v6：決定事項の種類・理由・出典・履歴、受信箱の不採用リストと決定事項への登録日時 / v7：制作ルール（rules）・制作記憶（memories） / v8：制作依頼（requests）、案の依頼ID・参照版 / v9：完成原稿（案の種類 finalart。画像つき・ページごと3枚まで、正式版の原稿は作らない） / v10：作品の作画指示文（drawingGuide） / v11：案の画像は Blob ではなく元のデータ（StoredImage）で保存（iPhone で画像が「?」になる対策。古い Blob は起動時に移し替え）。どれも無くても読める
+export const DATA_FORMAT_VERSION = 16; // v16：整合性チェックの②画像ネーム・③完成原稿（依頼と受信箱の種類 imagecheck・artcheck。追加のみ） / v15：作品の表紙画像（works の cover。任意・1枚。追加のみ） / v14：整合性チェック（テキストネーム）の依頼の「わざとの所」・前回の結果、受信箱の指摘ごとの判断と反映の記録、原稿版の理由 check（追加のみ） / v13：この端末で作ったキャラ（ownChars。CHARACTER BASE を使わずに作るキャラ。画像1枚つき（任意）。追加のみ） / v12：ページごとの作画用の参考画像（pageRefs、1ページ10枚まで） / v2：話と案 / v3：作品の設計・章 / v4：正式版（manuscripts）・正式版の印（話の official）・公開済み（話の published） / v5：部分採用の記録（原稿版の baseManuscriptId・mergedFrom・partialProposalIds） / v6：決定事項の種類・理由・出典・履歴、受信箱の不採用リストと決定事項への登録日時 / v7：制作ルール（rules）・制作記憶（memories） / v8：制作依頼（requests）、案の依頼ID・参照版 / v9：完成原稿（案の種類 finalart。画像つき・ページごと3枚まで、正式版の原稿は作らない） / v10：作品の作画指示文（drawingGuide） / v11：案の画像は Blob ではなく元のデータ（StoredImage）で保存（iPhone で画像が「?」になる対策。古い Blob は起動時に移し替え）。どれも無くても読める
 
 /** すべての記録に共通する項目。id は固有ID（名前ではなくIDで参照する） */
 export interface Base {
@@ -177,7 +177,8 @@ export type InboxStatus = 'pending' | 'filed' | 'archived' | 'dismissed';
 export const INBOX_STATUS_LABEL: Record<InboxStatus, string> = { pending: '確認待ち', filed: '案として登録済み', archived: '資料として保管', dismissed: '片付け済み' };
 /** namedraft：画像ネームの下書き（設計メモ・1話分。MANGA BLOCKING用のファイルにして使う） */
 /** namecheck：整合性チェック（テキストネーム・1話分）の結果。案にはせず、指摘ごとに採用・見送りを決めて反映する */
-export type InboxKind = ProposalKind | 'other' | 'namedraft' | 'namecheck';
+/** imagecheck・artcheck：整合性チェック（②画像ネーム・③完成原稿）の結果。namecheck と同じ扱い */
+export type InboxKind = ProposalKind | 'other' | 'namedraft' | 'namecheck' | 'imagecheck' | 'artcheck';
 /** 整合性チェックの指摘ごとの判断 */
 export interface CheckReview {
   status: 'adopt' | 'skip';
@@ -266,8 +267,18 @@ export interface Memory extends Base {
 }
 
 /** 制作依頼：AIに何を頼んだか。引き継ぎ資料を組み立て、送った文・参照した版を残す */
-export type RequestPurpose = TextKind | 'free' | 'check' | 'namedraft' | 'namecheck';
-export const REQUEST_PURPOSE_LABEL: Record<RequestPurpose, string> = { story: 'ストーリー', textname: 'テキストネーム', imagename: '画像ネームのプロンプト', free: 'そのほか（相談など）', check: '整合性の確認', namedraft: '画像ネームの下書き（1話分）', namecheck: '整合性チェック（テキストネーム）' };
+export type RequestPurpose = TextKind | 'free' | 'check' | 'namedraft' | 'namecheck' | 'imagecheck' | 'artcheck';
+export const REQUEST_PURPOSE_LABEL: Record<RequestPurpose, string> = {
+  story: 'ストーリー',
+  textname: 'テキストネーム',
+  imagename: '画像ネームのプロンプト',
+  free: 'そのほか（相談など）',
+  check: '整合性の確認',
+  namedraft: '画像ネームの下書き（1話分）',
+  namecheck: '整合性チェック（テキストネーム）',
+  imagecheck: '整合性チェック（画像ネーム）',
+  artcheck: '整合性チェック（完成原稿）',
+};
 export interface ProductionRequest extends Base {
   workId: string;
   episodeId: string | null;
