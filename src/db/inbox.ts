@@ -4,7 +4,7 @@ import { db, newId, now } from './db';
 import type { Episode, InboxItem, InboxKind, ProductionRequest, Proposal, TrashItem, Work } from './types';
 import { looksLikeRequestText, parseIncoming, resolveTarget, type Target } from '../lib/intake';
 import { checkDraft } from '../lib/nameDraft';
-import { parseFindings } from '../lib/nameCheck';
+import { STAGE_NAME, STAGE_OF, isCheckKind, parseFindings, type CheckKind } from '../lib/nameCheck';
 
 /** 画像ネームの下書き（設計メモ）は、中身の形もここで確かめておく */
 function draftProblems(kind: InboxKind | null, body: string): string[] {
@@ -19,9 +19,10 @@ async function targets() {
 }
 
 /** 整合性チェックの結果の題：「整合性チェック 第1話 指摘3件」 */
-export function nameCheckTitle(epNo: number | null, body: string): string {
+export function nameCheckTitle(epNo: number | null, body: string, kind: CheckKind = 'namecheck'): string {
   const r = parseFindings(body);
-  return `整合性チェック${epNo ? ` 第${epNo}話` : ''} ${r.clean ? '食い違いなし' : `指摘${r.findings.length}件`}`;
+  const stage = kind === 'namecheck' ? '' : `（${STAGE_NAME[STAGE_OF[kind]]}）`;
+  return `整合性チェック${stage}${epNo ? ` 第${epNo}話` : ''} ${r.clean ? '食い違いなし' : `指摘${r.findings.length}件`}`;
 }
 
 /** 制作依頼から、振り分け先の見出しの形（workId・episodeId・page・kind）を作る */
@@ -47,7 +48,7 @@ export async function ingest(text: string, opts: { fileName?: string | null; ai?
     const fromReq = req ? requestTarget(req) : null;
     const t = resolveTarget(fromReq ? { ...p.declared, ...fromReq } : p.declared, works, episodes);
     const firstLine = p.body.split('\n').find((l) => l.trim())?.trim().replace(/^#+\s*/, '') ?? '';
-    const checkTitle = t.kind === 'namecheck' ? nameCheckTitle(episodes.find((e) => e.id === t.episodeId)?.number ?? null, p.body) : '';
+    const checkTitle = isCheckKind(t.kind) ? nameCheckTitle(episodes.find((e) => e.id === t.episodeId)?.number ?? null, p.body, t.kind) : '';
     return {
       id: newId('inbox'),
       origin: 'inbox',
@@ -130,7 +131,7 @@ export async function fileInboxItem(id: string): Promise<InboxItem> {
   if (!pre) throw new Error('振り分け窓口にこの案が見つかりません（消したか、別の画面で登録済みです）。振り分け窓口を開き直してください。');
   if (pre.problems.length) throw new Error('確認が必要な点が残っています。この案の「振り分け先」を押して、作品・話・ページ・種類を選んでから登録してください。');
   if (!pre.episodeId || !pre.kind || pre.kind === 'other') throw new Error('振り分け先が決まっていません。この案の「振り分け先」を押して、作品・話・種類を選んでください。');
-  if (pre.kind === 'namecheck') throw new Error('整合性チェックの結果は案にはしません。「結果を見る」から、指摘ごとに採用・見送りを決めてください。');
+  if (isCheckKind(pre.kind)) throw new Error('整合性チェックの結果は案にはしません。「結果を見る」から、指摘ごとに採用・見送りを決めてください。');
   if (pre.kind === 'namedraft') throw new Error('画像ネームの下書きは案にはしません。振り分け窓口の「MANGA BLOCKINGへ送る」（または「ファイルで保存」）から使ってください。');
   const kind = pre.kind;
   const page = kind === 'story' ? null : pre.page;
@@ -183,7 +184,7 @@ export async function fileAllReady(): Promise<{ filed: number; left: number }> {
   const items = (await listInbox()).filter((s) => s.status === 'pending');
   let filed = 0;
   for (const it of items) {
-    if (it.problems.length || !it.episodeId || !it.kind || it.kind === 'other' || it.kind === 'namedraft' || it.kind === 'namecheck') continue;
+    if (it.problems.length || !it.episodeId || !it.kind || it.kind === 'other' || it.kind === 'namedraft' || isCheckKind(it.kind)) continue;
     try {
       await fileInboxItem(it.id);
       filed++;

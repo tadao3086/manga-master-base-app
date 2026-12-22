@@ -1,5 +1,7 @@
-// 整合性チェック①（テキストネーム）：AIに頼む項目と返事の形、返事の読み取り、修正の当てはめ（画面に依らない）
+// 整合性チェック（①テキストネーム・②画像ネーム・③完成原稿）：AIに頼む項目と返事の形、返事の読み取り、修正の当てはめ（画面に依らない）
 // AIは「直す場所だけ」を返す（修正前は本文からそのまま写す）。アプリは修正前の文を探して修正案に置き換える。
+// ②③は、本人がClaudeのチャットに画像を添えて頼む。直すのはテキストネームか画像ネームのプロンプト（文章）で、
+// 絵そのもの・MANGA BLOCKINGの配置は「手で直す」扱い（2026-12-22 本人決定：直した所だけ返してもらう）。
 
 /** 段階：① テキストネーム／② 画像ネーム／③ 完成原稿 */
 export interface CheckItem {
@@ -171,6 +173,38 @@ export function check1Items(): { category: string; item: CheckItem }[] {
   return CHECK_CATEGORIES.flatMap((c) => c.items.filter((x) => x.stages.includes('①')).map((item) => ({ category: c.name, item })));
 }
 
+/** チェックの段階：1＝テキストネーム／2＝画像ネーム／3＝完成原稿 */
+export type CheckStage = 1 | 2 | 3;
+export type CheckKind = 'namecheck' | 'imagecheck' | 'artcheck';
+export const CHECK_KINDS: CheckKind[] = ['namecheck', 'imagecheck', 'artcheck'];
+export const CHECK_KIND_OF: Record<CheckStage, CheckKind> = { 1: 'namecheck', 2: 'imagecheck', 3: 'artcheck' };
+export const STAGE_OF: Record<CheckKind, CheckStage> = { namecheck: 1, imagecheck: 2, artcheck: 3 };
+export const STAGE_MARK: Record<CheckStage, string> = { 1: '①', 2: '②', 3: '③' };
+export const STAGE_NAME: Record<CheckStage, string> = { 1: 'テキストネーム', 2: '画像ネーム', 3: '完成原稿' };
+export const isCheckKind = (k: unknown): k is CheckKind => k === 'namecheck' || k === 'imagecheck' || k === 'artcheck';
+/** 「整合性チェック（画像ネーム）」 */
+export const checkKindLabel = (k: CheckKind) => `整合性チェック（${STAGE_NAME[STAGE_OF[k]]}）`;
+
+/** その段階で見る項目（分類つき） */
+export function stageItems(stage: CheckStage): { category: string; item: CheckItem }[] {
+  const mark = STAGE_MARK[stage];
+  return CHECK_CATEGORIES.flatMap((c) => c.items.filter((x) => x.stages.includes(mark)).map((item) => ({ category: c.name, item })));
+}
+
+/** 直す資料：テキストネーム／画像ネーム（のプロンプト）／BLOCKING（コマ・人物・吹き出しの配置）／絵（描き直し）。null＝書いていない */
+export type FixTarget = 'textname' | 'imagename' | 'blocking' | 'art';
+export const FIX_TARGET_LABEL: Record<FixTarget, string> = { textname: 'テキストネーム', imagename: '画像ネーム', blocking: 'MANGA BLOCKING', art: '絵（描き直し）' };
+
+function targetOf(v: string): FixTarget | null {
+  const t = v.trim();
+  if (!t) return null;
+  if (/BLOCKING|ブロッキング|配置|コマ割り/i.test(t)) return 'blocking';
+  if (/画像ネーム|プロンプト|imagename/i.test(t)) return 'imagename';
+  if (/テキストネーム|textname|ネーム/i.test(t)) return 'textname';
+  if (/絵|描き直|作画|art/i.test(t)) return 'art';
+  return null;
+}
+
 export type Severity = '要修正' | '注意' | '確認';
 export const SEVERITIES: Severity[] = ['要修正', '注意', '確認'];
 
@@ -185,7 +219,8 @@ export interface RecheckLine {
 }
 
 /** 依頼文に入れる、チェックのやり方と返し方 */
-export function checkGuide(o: { intentional?: string; recheck?: RecheckLine[] } = {}): string {
+export function checkGuide(o: { intentional?: string; recheck?: RecheckLine[]; stage?: CheckStage } = {}): string {
+  if (o.stage === 2 || o.stage === 3) return imageCheckGuide(o.stage, o);
   const items = check1Items();
   const lines: string[] = [
     '## 整合性チェックのやり方',
@@ -215,17 +250,7 @@ export function checkGuide(o: { intentional?: string; recheck?: RecheckLine[] } 
     '- 上の資料の「伏線」と「決定事項」に登録済みのものは直さない。',
     '- 「狙い：」「ページの終わり：」の行は作り手のメモ（絵にもセリフにもならない）。ページの中身と合わないときだけ指摘する。',
   );
-  const intentional = o.intentional?.trim();
-  if (intentional) lines.push('- 作者が「わざと」と書いた所（指摘しない）：', ...intentional.split('\n').filter((l) => l.trim()).map((l) => `  - ${l.trim().replace(/^[-・*]\s*/, '')}`));
-  if (o.recheck?.length) {
-    lines.push(
-      '',
-      '### 再チェック（前回の指摘と、作者の判断）',
-      '- まず、直した所が新しい矛盾を生んでいないかを見てください。',
-      '- 見送った指摘は、もう一度出さないでください。',
-      ...o.recheck.map((x) => `- ${x.place}・${x.label}：${x.problem} → ${x.result}`),
-    );
-  }
+  lines.push(...intentionalLines(o));
   lines.push(
     '',
     '### 返事の本文の形（この形のとおりに書く）',
@@ -252,6 +277,86 @@ export function checkGuide(o: { intentional?: string; recheck?: RecheckLine[] } 
   return lines.join('\n');
 }
 
+function intentionalLines(o: { intentional?: string; recheck?: RecheckLine[] }): string[] {
+  const lines: string[] = [];
+  const intentional = o.intentional?.trim();
+  if (intentional) lines.push('- 作者が「わざと」と書いた所（指摘しない）：', ...intentional.split('\n').filter((l) => l.trim()).map((l) => `  - ${l.trim().replace(/^[-・*]\s*/, '')}`));
+  if (o.recheck?.length) {
+    lines.push(
+      '',
+      '### 再チェック（前回の指摘と、作者の判断）',
+      '- まず、直した所が新しい矛盾を生んでいないかを見てください。',
+      '- 見送った指摘は、もう一度出さないでください。',
+      ...o.recheck.map((x) => `- ${x.place}・${x.label}：${x.problem} → ${x.result}`),
+    );
+  }
+  return lines;
+}
+
+/** ②画像ネーム・③完成原稿のチェックの依頼文。画像は本人がチャットに添える（アプリからは送らない） */
+function imageCheckGuide(stage: 2 | 3, o: { intentional?: string; recheck?: RecheckLine[] }): string {
+  const items = stageItems(stage);
+  const what = stage === 2 ? '画像ネーム（各ページのコマ割りと人物の配置の絵）' : '完成原稿（作画した各ページの絵）';
+  const lines: string[] = [
+    `## 整合性チェックのやり方（${STAGE_NAME[stage]}）`,
+    `あなたは漫画の編集者・プロの漫画家として、この会話に添えた${what}を、上の「正式版」にあるテキストネームと画像ネームのプロンプトと見比べます。下の項目で、このまま${stage === 2 ? '作画すると' : '載せると'}漫画としておかしくなる所、AIの作画でまちがえやすい所を見つけてください。作者の意図は変えません。`,
+    '- 画像は1ページに1枚、ページの順に添えています（ファイル名の数字がページ）。画像がないページは見ずに、そのことを「## 確認したいこと」に書いてください。',
+    ...(stage === 2
+      ? [
+          '- 画像ネームの人物は、関節で動く白い簡易人型です。顔・髪・服は描いていません（服や表情は、テキストネームとプロンプトで見ます）。',
+          '- 吹き出しは空です（セリフはテキストネームにあります）。話者の記号やカメラの高さ（俯瞰・あおり）も絵には描かず、プロンプトに書きます。',
+        ]
+      : ['- セリフは後で入れるので、吹き出しが空なのは正しい形です（文字がないことは指摘しない）。']),
+    '',
+    `### 見る項目（${items.length}項目）`,
+  ];
+  for (const c of CHECK_CATEGORIES) {
+    const own = items.filter((x) => x.category === c.name);
+    if (!own.length) continue;
+    lines.push(`- ${c.name}${TASTE_CATEGORIES.includes(c.name) ? '（好みで決まる分類）' : ''}`);
+    for (const x of own) lines.push(`  - ${x.item.name}：${x.item.look}`);
+  }
+  lines.push(
+    '',
+    '### 指摘の重さ（3段階）',
+    '- 要修正：このままだと絵や話が明らかにおかしくなる所。',
+    '- 注意：AIの作画でまちがえやすい所、読者が迷いやすい所。',
+    '- 確認：わざとかもしれない所。修正案は書かず、問題の欄で「わざとですか？」と聞くだけにする。',
+    `- 好みで決まる分類（${TASTE_CATEGORIES.join('・')}）は、要修正にしない（注意か確認）。`,
+    '- 判断がつかないときは確認にする。要修正と注意はすべて出す。確認は話全体で5件まで。',
+    '',
+    '### 直さないもの',
+    '- ギャグ、わざとの矛盾、わざと不自然な動き、伏線は直さない（指摘しない）。',
+    '- 上の資料の「伏線」と「決定事項」に登録済みのものは直さない。',
+    ...intentionalLines(o),
+    '',
+    '### 返事の本文の形（この形のとおりに書く）',
+    '指摘ごとに「## 指摘1」「## 指摘2」…の見出しを付け、ページ順に並べる。各指摘は次の7行：',
+    '',
+    '## 指摘1',
+    '- 場所: 2ページ 右上コマ',
+    '- 項目: 演出とコマの見せ方／視線',
+    '- 重さ: 要修正',
+    '- 直す資料: 画像ネーム',
+    '- 問題: 話しかけているミオが、相手のパパではなく正面を向いている。',
+    '- 修正前: ミオが話しかける。',
+    '- 修正案: ミオがパパの方を向いて話しかける。',
+    '',
+    '書き方の決まり：',
+    '- 場所は「◯ページ」から書く（コマは「右上コマ」「下段」などの位置で）。',
+    '- 項目は「分類／項目」の形で、上の項目名をそのまま使う。',
+    `- 直す資料は、直すとよい所に合わせて「テキストネーム」「画像ネーム」「${stage === 2 ? 'BLOCKING' : '絵'}」のどれか1つ。`,
+    '  - テキストネーム・画像ネーム：その文章を直せば正しく描ける所。修正前は、上の正式版のそのページの本文から1文字も変えずに写す（アプリがその文を探して置き換えます）。1行か数行の短い所だけにする。修正案は、修正前の部分を直したものだけ（全文は書かない）。',
+    stage === 2
+      ? '  - BLOCKING：コマの形・大きさ・並び、人物の位置・向き・ポーズ、吹き出しの位置・しっぽなど、MANGA BLOCKINGで動かして直す所。修正前・修正案は書かず、問題の欄に直し方を1〜2文で書く。'
+      : '  - 絵：プロンプトでは直しにくく、絵を手で直すか、そのコマだけ描き直す所。修正前・修正案は書かず、問題の欄に直し方を1〜2文で書く。',
+    '- 確認の指摘は、修正前だけ書いて、修正案の行は書かない。',
+    '- 最後に、作者に聞きたいことがあれば「## 確認したいこと」の見出しで箇条書きにする（なければ書かない）。',
+    `- 直す所が1つもなければ、本文に「${NO_PROBLEM_TEXT}」とだけ書く。`,
+  );
+  return lines.join('\n');
+}
+
 // ---------- 返事の読み取り ----------
 
 export interface Finding {
@@ -265,6 +370,7 @@ export interface Finding {
   problem: string;
   before: string;
   after: string;
+  target: FixTarget | null; // 直す資料（②③。①はテキストネーム）
 }
 
 export interface CheckResult {
@@ -275,7 +381,8 @@ export interface CheckResult {
 
 const zen = (s: string) => s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 
-const FIELD: [RegExp, keyof Pick<Finding, 'place' | 'category' | 'severity' | 'problem' | 'before' | 'after'>][] = [
+const FIELD: [RegExp, keyof Pick<Finding, 'place' | 'category' | 'severity' | 'problem' | 'before' | 'after' | 'target'>][] = [
+  [/^(直す資料|直す所|直す場所|対象|資料)$/, 'target'],
   [/^(場所|位置|ページ)$/, 'place'],
   [/^(項目|分類|分類[／/]項目)$/, 'category'],
   [/^(重さ|重要度|レベル)$/, 'severity'],
@@ -330,6 +437,7 @@ export function parseFindings(body: string): CheckResult {
       problem: (cur.problem ?? '').trim(),
       before: trimBlock(cur.before ?? ''),
       after: sev === '確認' && !cur.after ? '' : trimBlock(cur.after ?? ''),
+      target: targetOf(cur.target ?? ''),
     });
     cur = null;
     curField = null;

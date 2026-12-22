@@ -60,6 +60,8 @@ export const SECTION_KEYS = Object.keys(SECTION_LABEL) as SectionKey[];
 export function defaultOn(purpose: RequestPurpose, key: SectionKey): boolean {
   if (key === 'koma') return komaUse(purpose) !== null;
   if (purpose === 'imagename' || purpose === 'namedraft') return key === 'official' || key === 'cast' || key === 'rules';
+  // ②画像ネーム・③完成原稿のチェック：画像も送るので、絵と見比べるのに要る資料だけ（トークンの節約。外した項目は画面で足せる）
+  if (purpose === 'imagecheck' || purpose === 'artcheck') return key === 'official' || key === 'cast' || key === 'rules' || key === 'foreshadow' || key === 'decisions';
   return true;
 }
 
