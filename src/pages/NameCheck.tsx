@@ -354,7 +354,7 @@ function FindingCard({
     : r.status === 'skip'
       ? `見送り（${SKIP_LABEL[r.reason ?? 'other']}）`
       : r.manual && hand
-        ? `✓ ${target || '手'}で直した`
+        ? '✓ 手で直した'
         : r.manual
           ? '採用：自動では置き換えられませんでした。手で直してください'
           : r.appliedAt
@@ -382,7 +382,7 @@ function FindingCard({
           <p>{after}</p>
         </div>
       )}
-      {state && <p className={r?.manual ? 'warn-text small' : 'finding-state'}>{state}</p>}
+      {state && <p className={r?.manual && !hand ? 'warn-text small' : 'finding-state'}>{state}</p>}
       <div className="row-btns">
         {!r &&
           (hand && !ask ? (

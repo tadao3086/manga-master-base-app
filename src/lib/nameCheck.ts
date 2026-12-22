@@ -193,7 +193,7 @@ export function stageItems(stage: CheckStage): { category: string; item: CheckIt
 
 /** 直す資料：テキストネーム／画像ネーム（のプロンプト）／BLOCKING（コマ・人物・吹き出しの配置）／絵（描き直し）。null＝書いていない */
 export type FixTarget = 'textname' | 'imagename' | 'blocking' | 'art';
-export const FIX_TARGET_LABEL: Record<FixTarget, string> = { textname: 'テキストネーム', imagename: '画像ネーム', blocking: 'MANGA BLOCKING', art: '絵（描き直し）' };
+export const FIX_TARGET_LABEL: Record<FixTarget, string> = { textname: 'テキストネーム', imagename: '画像ネーム', blocking: 'MANGA BLOCKING', art: '絵' };
 
 function targetOf(v: string): FixTarget | null {
   const t = v.trim();
