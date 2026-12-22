@@ -1156,6 +1156,12 @@ await t('制作依頼：頼む内容ごとに正式版・キャラ設定・ル�
   const ri = await createRequest({ workId: w.id, episodeId: ep2.id, page: 1, purpose: 'imagename' });
   const ti = buildHandoff(await gatherHandoff(ri), ri.sections);
   assert.ok(ti.includes('1ページ目のネーム') && ti.includes('テスト花子') && !ti.includes('主人公は転校生'));
+  // コマ割りの決まり：テキストネーム・画像ネームには最初から入り、頼み事に合うものだけ。ストーリーには入らない
+  assert.ok(text.includes('## コマ割りの決まり') && text.includes('一つのコマで最初に見せたいものを一つに絞る') && text.includes('狙い：'), 'テキストネームに決まりと狙いの行');
+  assert.ok(!text.includes('綴じ目には目'), 'テキストネームには画像ネーム用の決まりは入らない');
+  assert.ok(ti.includes('## コマ割りの決まり') && ti.includes('綴じ目には目') && !ti.includes('狙い：」の行を1行書く'), '画像ネームには画像ネーム用の決まり');
+  const tiOff = buildHandoff(await gatherHandoff(ri), { koma: false });
+  assert.ok(!tiOff.includes('## コマ割りの決まり'), '外せる');
   // 手で直した全文を優先・送った記録と参照版
   const r3 = await updateRequest(r.id, { editedText: '手で直した全文' });
   assert.equal(currentText(r3, await gatherHandoff(r3)), '手で直した全文');
@@ -1169,6 +1175,7 @@ await t('制作依頼：頼む内容ごとに正式版・キャラ設定・ル�
   assert.deepEqual(hs.officials.map((o) => o.content), ['第1話の筋', '第2話の筋']);
   assert.ok(hs.baseVersionId);
   assert.ok(buildHandoff(hs, {}).includes(`baseVersionId: ${hs.baseVersionId}`));
+  assert.ok(!buildHandoff(hs, {}).includes('## コマ割りの決まり'), 'ストーリーには入らない');
   await trashRequest(rs.id);
   await restoreTrash(rs.id);
   assert.ok(await getRequest(rs.id));
@@ -2128,8 +2135,8 @@ await t('前の版（保存の版4）のデータに、自分で作ったキャ�
 await t('整合性チェック①：依頼文・受け取り・指摘ごとの判断・テキストネームへの反映・再チェック', async () => {
   const total = CHECK_CATEGORIES.reduce((n, c) => n + c.items.length, 0);
   assert.equal(CHECK_CATEGORIES.length, 12);
-  assert.equal(total, 67);
-  assert.equal(check1Items().length, 61);
+  assert.equal(total, 85);
+  assert.equal(check1Items().length, 73);
   const w = await createWork('整合性チェックの作品');
   const ep = await createEpisode(w.id, { pageCount: 3 });
   // テキストネームの正式版がまだないと頼めない

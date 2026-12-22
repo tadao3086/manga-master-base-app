@@ -7,6 +7,7 @@ import { listWorks } from '../db/repo';
 import { db } from '../db/db';
 import { AI_LIST, KIND_LABEL, PSTATUS_LABEL, REQUEST_PURPOSE_LABEL, type Episode, type Proposal, type RequestPurpose, type Work } from '../db/types';
 import { SECTION_KEYS, SECTION_LABEL, findSecrets, isOn, sectionText, targetLabel } from '../lib/handoff';
+import { komaRuleCount } from '../lib/komaRules';
 import { ruleLevel } from '../db/rules';
 import { navigate } from '../lib/router';
 import { Card, Confirm, Modal, PagePicker, fmtDate, toast, useAsync } from '../components/ui';
@@ -426,8 +427,12 @@ export function RequestEditor({ id }: { id: string }) {
                     {SECTION_LABEL[k]}
                     <span className="muted small">
                       {!t
-                        ? '（まだありません）'
-                        : k === 'official'
+                        ? k === 'koma'
+                          ? '（この頼み事では使いません）'
+                          : '（まだありません）'
+                        : k === 'koma'
+                          ? `（${komaRuleCount(r.purpose)}項目。この頼み事に合うものだけ）`
+                          : k === 'official'
                           ? `（${h.officials.map((o) => `${o.label.replace(/（いまの正式版）/, '')} 第${o.no}版`).join('、')}）`
                           : k === 'cast'
                             ? `（${h.cast.map((c) => c.name).join('、')}）`
