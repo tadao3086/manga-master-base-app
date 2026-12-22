@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "tsx tests/run.ts && tsx tests/worker.ts && NODE_NO_WARNINGS=1 tsx tests/ai.ts && NODE_NO_WARNINGS=1 tsx tests/link.ts && NODE_NO_WARNINGS=1 tsx tests/device.ts",
+    "test": "tsx tests/run.ts && tsx tests/worker.ts && NODE_NO_WARNINGS=1 tsx tests/ai.ts && NODE_NO_WARNINGS=1 tsx tests/link.ts && NODE_NO_WARNINGS=1 tsx tests/device.ts && NODE_NO_WARNINGS=1 tsx tests/sync.ts",
     "test:browser": "node tests/browser.mjs; a=$?; node tests/browser-ai.mjs && exit $a",
     "deploy": "npm run build && wrangler deploy"
   },

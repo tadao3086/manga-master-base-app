@@ -24,6 +24,7 @@ import { useEffect, useState } from 'react';
 import { listInbox, needsAction } from './db/inbox';
 import { aiStatus } from './db/aiLink';
 import { LITE } from './lib/mode';
+import { useSyncRefresh } from './components/CloudSave';
 
 const NAV: { path: string; label: string; icon: string; match: Route['name'][] }[] = [
   { path: '/', label: 'ホーム', icon: '⌂', match: ['home'] },
@@ -63,6 +64,7 @@ export default function App() {
   const route = useRoute();
   const isRoot = route.name === 'home';
   const inboxCount = useInboxCount(route.name);
+  const sync = useSyncRefresh(JSON.stringify(route));
   return (
     <div className="app">
       <header className={isRoot ? 'topbar root' : 'topbar'}>
@@ -84,7 +86,12 @@ export default function App() {
       </header>
 
       <main className="main">
-        <Page route={route} />
+        {sync.pending && (
+          <button className="notice sync-refresh" onClick={sync.refresh}>
+            ☁ ほかの端末の変更が届きました。書きかけがあれば保存してから、押して表示を新しくしてください ›
+          </button>
+        )}
+        <Page key={sync.key} route={route} />
       </main>
 
       <nav className="bottomnav" aria-label="メインメニュー">

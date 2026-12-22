@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { writeFileSync, mkdirSync } from 'node:fs';
 
 // 版の番号。変更したら必ず上げる（/version.json と画面の設定に出る）
-const APP_VERSION = '0.62.0';
+const APP_VERSION = '0.63.0';
 const BUILD_ID = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
 
 export default defineConfig({
@@ -32,7 +32,7 @@ export default defineConfig({
         navigateFallback: null,
         runtimeCaching: [
           {
-            urlPattern: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/login') && url.pathname !== '/version.json',
+            urlPattern: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/login') && url.pathname !== '/version.json' && !/^\/update(\.html)?$/.test(url.pathname),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'mmb-app-shell',

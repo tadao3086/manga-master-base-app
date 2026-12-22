@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>新しい版にする｜マンガ3アプリ</title><link rel="icon" href="/favicon.png">
+<style>
+*{box-sizing:border-box;min-width:0}body{margin:0;background:#FBFAF6;color:#1F1E1B;font:16px/1.7 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 60px}h1{font-size:23px;margin:8px 0}h2{font-size:17px;margin:0 0 6px}
+section{background:#fff;border:2px solid #1F1E1B;border-radius:14px;padding:16px;margin:14px 0}
+input[type=url]{width:100%;min-height:48px;border:2px solid #1F1E1B;border-radius:10px;background:#fff;color:inherit;padding:0 12px;font-size:16px}
+.apps{display:grid;gap:8px}.apps label{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 12px;border:1.5px solid #c9c4b6;border-radius:10px;font-weight:700}
+.apps label:has(:checked){border-color:#1F1E1B;background:#fff8e6}.apps input{width:20px;height:20px;flex:none}
+.go{display:block;text-align:center;background:#1F1E1B;color:#fff;font-weight:700;text-decoration:none;border-radius:10px;padding:12px;margin:10px 0}
+.go[aria-disabled=true]{opacity:.35;pointer-events:none}.hint{color:#6b675e;font-size:14px;margin:6px 0}ol{padding-left:1.4em;margin:6px 0}a{color:#0b5cad;overflow-wrap:anywhere}
+</style></head><body><main>
+<h1>新しい版にする</h1>
+<p>「しっかりコース」（自分専用のアプリ）の人のためのページです。手軽コースは自動で新しくなるので、何もしなくて大丈夫です。</p>
+<section><h2>どのアプリを新しくしますか？</h2><div class="apps" id="apps">
+<label><input type="radio" name="app" value="manga-master-base-app" checked>MANGA MASTER BASE（先に）</label>
+<label><input type="radio" name="app" value="manga-blocking-app">MANGA BLOCKING</label>
+<label><input type="radio" name="app" value="character-base-app">CHARACTER BASE</label></div></section>
+<section><h2>はじめに：自分の置き場のURL</h2>
+<p class="hint"><a href="https://github.com/?tab=repositories" target="_blank" rel="noopener">https://github.com/</a> を開き、アプリを作ったときの名前の置き場を開いて、そのURLを貼ってください。</p>
+<input id="u" type="url" inputmode="url" autocomplete="off" placeholder="https://github.com/あなたの名前/アプリの名前" aria-label="自分の置き場のURL"><p class="hint" id="m" role="status"></p></section>
+<section><h2>① 更新ボタンを入れる（アプリごとに最初の1回だけ）</h2>
+<a class="go" id="a" target="_blank" rel="noopener">GitHubを開いて更新ボタンを入れる</a>
+<ol><li>中身は入力済みです。何も変えず、右上の緑の「Commit changes...」を押す</li><li>出てきた小さな画面でも、緑の「Commit changes」を押す</li></ol>
+<p class="hint">「A file with the same name already exists」と出たら、もう入っています。②へ進んでください。</p></section>
+<section><h2>② 新しい版にする（更新のたび）</h2>
+<a class="go" id="b" target="_blank" rel="noopener">GitHubを開いて更新する</a>
+<ol><li>右のほうの「Run workflow」を押す</li><li>出てきた小さな画面で、緑の「Run workflow」を押す（チェックは付けない）</li><li>3〜5分待って、アプリを開き直す</li></ol>
+<p class="hint">作品・キャラは、そのまま残ります。念のため、先にバックアップを保存しておくと安心です。中身を自分で直していたときは、上書きせずに止まります。</p></section>
+</main><script>
+const YML="# しっかりコースの自分専用アプリ用。作品はそのまま残ります\nname: 最新版を取り込む\non:\n  workflow_dispatch:\n    inputs:\n      force:\n        description: 自分で直した部分を消して最新版にする（ふつうはチェックしない）\n        type: boolean\n        default: false\npermissions:\n  contents: write\njobs:\n  update:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 22\n      - name: 取り込む\n        run: |\n          git fetch --quiet --depth=1 \"$UPSTREAM\" main\n          git show FETCH_HEAD:scripts/update-from-original.mjs > \"$RUNNER_TEMP/update.mjs\"\n          node \"$RUNNER_TEMP/update.mjs\"\n        env:\n          UPSTREAM: https://github.com/tadao3086/@@APP@@.git\n          ORIGINAL_REPO: tadao3086/@@APP@@\n          FORCE: ${{ inputs.force }}\n",$=i=>document.getElementById(i),app=()=>document.querySelector("[name=app]:checked").value,key=()=>"update_repo_"+app();
+function draw(){const v=$("u").value.trim(),m=v.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)/i),name=m&&m[2].replace(/\.git$/,""),src=m&&m[1].toLowerCase()==="tadao3086"&&/^(manga-master-base|manga-blocking|character-base)-app$/i.test(name),ok=m&&!src;
+  $("m").textContent=ok?`置き場：${m[1]} / ${name}`:src?"これは配布元の置き場です。自分の置き場のURLを貼ってください":v?"https://github.com/名前/アプリ名 の形で貼ってください":"";
+  const base=ok?`https://github.com/${m[1]}/${name}`:"";
+  for(const [i,u] of [["a",base+"/new/main?filename="+encodeURIComponent(".github/workflows/update-from-original.yml")+"&value="+encodeURIComponent(YML.replaceAll("@@APP@@",app()))],["b",base+"/actions/workflows/update-from-original.yml"]]){ok?$(i).href=u:$(i).removeAttribute("href");$(i).setAttribute("aria-disabled",!ok)}
+  if(ok)try{localStorage.setItem(key(),base)}catch(e){}}
+function load(){let v="";try{v=localStorage.getItem(key())||""}catch(e){}$("u").value=v;draw()}
+const want=new URLSearchParams(location.search).get("app");for(const r of document.querySelectorAll("[name=app]")){if(r.value===want)r.checked=true;r.onchange=load}
+$("u").oninput=draw;load();
+</script></body></html>

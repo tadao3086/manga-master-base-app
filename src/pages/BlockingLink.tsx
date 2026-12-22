@@ -54,7 +54,8 @@ export default function BlockingLinkPage() {
           </li>
         </ol>
         <ul className="plan-list small">
-          <li>はじめに1回だけ、下の「連携コード」をMANGA BLOCKINGに貼ります</li>
+          <li>つなぐと、MANGA BLOCKINGの作品も自動でここのクラウドに保存され、つないだ端末どうしで同じ中身になります（MANGA BLOCKING 1.34.0〜）</li>
+          <li>端末ごとに1回だけ、下の「連携コード」をMANGA BLOCKINGに貼ります</li>
           <li>受け渡し箱は一時置き場です。受け取ったら消え、受け取らなくても{s?.keepDays ?? 7}日で自動で消えます</li>
           <li>ファイルを保存して読み込む今までの方法も、そのまま使えます</li>
         </ul>

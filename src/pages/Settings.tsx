@@ -11,6 +11,7 @@ import { addSampleWorks, hasSampleWorks, removeSampleWorks } from '../lib/sample
 import BackupCard from './BackupCard';
 import { logout } from '../lib/session';
 import { LITE } from '../lib/mode';
+import { CloudSaveCard, syncLine, useSync } from '../components/CloudSave';
 
 declare const __APP_VERSION__: string;
 declare const __BUILD_ID__: string;
@@ -26,6 +27,7 @@ export function usePersist() {
 
 export default function Settings() {
   const persisted = usePersist();
+  const sync = useSync();
   const [usage, setUsage] = useState<string>('—');
   const [server, setServer] = useState<string>('未確認');
   const trash = useAsync(listTrash);
@@ -71,16 +73,16 @@ export default function Settings() {
               <span className="muted">まだ読み込んでいません（下の「CHARACTER BASE 連携」から）</span>
             )}
           </dd>
-          <dt>クラウド同期</dt>
-          <dd>
-            <span className="muted">使っていません（この端末だけに保存）</span>
-          </dd>
+          <dt>クラウド保存</dt>
+          <dd>{LITE ? <span className="muted">使っていません（この端末だけに保存）</span> : syncLine(sync)}</dd>
           <dt>バックアップ</dt>
           <dd>{dash.data ? (dash.data.lastBackupAt ? fmtDate(dash.data.lastBackupAt) : 'まだありません（下の「バックアップ（ZIP）」から）') : '—'}</dd>
           <dt>一時保管</dt>
           <dd>{trash.data?.length ?? 0}件</dd>
         </dl>
       </Card>
+
+      {!LITE && <CloudSaveCard />}
 
       <Card title="アプリの版">
         <dl className="kv">
@@ -156,7 +158,7 @@ export default function Settings() {
       {!LITE && (
         <Card title="ログイン">
           <p className="muted small">
-            この端末は30日間ログインしたままになります。ログアウトしても、この端末に保存した作品・案は消えません。パスワードを変えると、すべての端末のログインが切れます（Cloudflare の Secret「APP_PASSWORD」を変更）。
+            この端末は30日間ログインしたままになります。ログアウトしても、この端末に保存した作品・案は消えません（ログアウト中は、クラウド保存が止まります）。パスワードを変えると、すべての端末のログインが切れます（Cloudflare の Secret「APP_PASSWORD」を変更）。
           </p>
           <button className="btn" onClick={() => setAskLogout(true)}>
             ログアウト
@@ -186,7 +188,7 @@ export default function Settings() {
 
       {!LITE && (
         <Card title="他の端末との送り・受け取り">
-          <p className="muted small">作品はこの端末の中だけに保存されています。iPhone と Mac など、他の端末へ作品を送ったり、届いた作品を受け取ったりできます（届いたものは7日で消えます）。</p>
+          <p className="muted small">ふだんは上の「クラウド保存」で自動で同じ中身になるので、使わなくて大丈夫です。クラウド保存を止めている端末と、作品を1つずつやり取りするときに使います（届いたものは7日で消えます）。</p>
           <button className="btn" onClick={() => navigate('/devices')}>
             送り・受け取りを開く
           </button>
@@ -198,15 +200,6 @@ export default function Settings() {
         <button className="btn" onClick={() => navigate('/rules')}>
           共通の制作ルールを開く
         </button>
-      </Card>
-
-      <Card title="これから追加する設定">
-        <ul className="plan-rows">
-          <li>
-            <span>クラウド同期</span>
-            <span className="muted small">使わない（必要になったら検討）</span>
-          </li>
-        </ul>
       </Card>
 
       {askLogout && (

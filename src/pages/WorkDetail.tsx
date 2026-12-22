@@ -1,4 +1,5 @@
 import { DeviceSendCard } from './DeviceTransfer';
+import { syncEnabled } from '../db/sync';
 import { WorkFileSendCard } from '../components/WorkFileTransfer';
 import { LITE } from '../lib/mode';
 import { useEffect, useRef, useState } from 'react';
@@ -177,7 +178,8 @@ function Editor({ initial }: { initial: Work }) {
       <Episodes workId={work.id} />
 
       {/* 手軽コースはサーバーの受け渡し箱が無いので、ファイルで運ぶ */}
-      {LITE ? <WorkFileSendCard workId={work.id} /> : <DeviceSendCard workId={work.id} workTitle={work.title} />}
+      {/* クラウド保存を使っている端末では、自動で同じ中身になるので出さない（0.62.0） */}
+      {LITE ? <WorkFileSendCard workId={work.id} /> : !syncEnabled() && <DeviceSendCard workId={work.id} workTitle={work.title} />}
 
       <CheckLinkCard workId={work.id} />
 

@@ -4,11 +4,12 @@ import App from './App';
 import { CrashGuard } from './components/CrashScreen';
 import { startUpdateWatcher } from './lib/update';
 import { checkSession } from './lib/session';
-import { refreshMode } from './lib/mode';
+import { isFull, LITE, refreshMode } from './lib/mode';
 import { ensureOfficialFromAdopted } from './db/official';
 import { migrateStoredImages } from './db/imageMigrate';
 import { installSelectBridge } from './lib/selectBridge';
 import { replaceOldSampleWorks } from './lib/sampleWorks';
+import { startSync } from './db/sync';
 import './styles.css';
 
 installSelectBridge();
@@ -32,7 +33,8 @@ migrateStoredImages().catch(() => {});
 // 配布版：古い版のサンプル（てんてこ舞い・空とぶ配達便）が残っていたら「作る側へ」に入れ替える
 replaceOldSampleWorks().catch(() => {});
 if (!import.meta.env.DEV) {
-  refreshMode();
+  // クラウド保存（0.63.0）：しっかりコースだと分かってから始める。手軽コース（パスワードなし）では使わない
+  void refreshMode().then(() => !LITE && isFull() && startSync());
   checkSession();
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkSession());
 }

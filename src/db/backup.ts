@@ -12,7 +12,7 @@ import { ensureOfficialFromAdopted } from './official';
 declare const __APP_VERSION__: string;
 const APP = 'MANGA MASTER BASE';
 /** バックアップに入れない（端末ごとの情報・控えそのもの） */
-const SKIP_META_KEYS = new Set(['recoveryZip', 'lastBackupAt']);
+const SKIP_META_KEYS = new Set(['recoveryZip', 'lastBackupAt', 'syncMark']);
 
 export interface BackupManifest {
   app: string;
@@ -197,7 +197,7 @@ export async function applyRestore(plan: RestorePlan, mode: RestoreMode): Promis
     if (mode === 'replace') {
       for (const s of STORES) {
         if (s === 'meta') {
-          for (const k of await tx.objectStore('meta').getAllKeys()) if (k !== 'lastBackupAt') await tx.objectStore('meta').delete(k);
+          for (const k of await tx.objectStore('meta').getAllKeys()) if (k !== 'lastBackupAt' && k !== 'syncMark') await tx.objectStore('meta').delete(k);
         } else await tx.objectStore(s).clear();
       }
       for (const s of STORES) for (const r of plan.stores[s]) (await tx.objectStore(s).put(r), added++);

@@ -14,6 +14,9 @@ function stored(): 'lite' | 'full' | null {
 /** 手軽コースか（受け渡し箱・AIとの直接連携・ログインの画面を出さない） */
 export const LITE: boolean = stored() === 'lite';
 
+/** 「しっかりコース」だと確かめられているか（はじめて開いた直後は、サーバーに聞くまで分からない） */
+export const isFull = () => stored() === 'full';
+
 /** サーバーに動き方を聞く。前回とちがっていたら、1回だけ開き直す */
 export async function refreshMode(): Promise<void> {
   if (!navigator.onLine) return;

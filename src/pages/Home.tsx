@@ -13,6 +13,8 @@ import { SafariNotice } from '../components/SafariNotice';
 import { useArrivals } from '../components/Arrivals';
 import { targetOf } from '../db/blockingLink';
 import { DeviceArrivedNotice } from './DeviceTransfer';
+import { LITE } from '../lib/mode';
+import { CloudNotice } from '../components/CloudSave';
 
 export default function Home() {
   const { data, error, reload } = useAsync(loadDashboard);
@@ -45,7 +47,7 @@ export default function Home() {
       <FlowBar here={[nextRows?.[0]?.stage ?? 2]} mine={[2, 5]} />
       {needBackup(data.lastBackupAt, data.works.length) && (
         <button className="notice" onClick={() => navigate('/settings')}>
-          💾 {data.lastBackupAt ? '前回のバックアップから7日以上たっています。' : 'まだバックアップがありません。'}設定からZIPに保存しておきましょう ›
+          💾 {data.lastBackupAt ? '前回のバックアップから7日以上たっています。' : 'まだバックアップがありません。'}{LITE && 'ホーム画面のアイコンを消すと、作品も消えます。'}設定からZIPに保存しておきましょう ›
         </button>
       )}
       {arrivals.groups.length > 0 && (
@@ -60,6 +62,7 @@ export default function Home() {
           ⇩ MANGA BLOCKINGから画像ネームが届いています（{arrivals.groups.length === 1 ? `「${arrivals.groups[0].projectName}」${arrivals.groups[0].pages.length}ページ` : `${arrivals.groups.length}件`}）。取り込む ›
         </button>
       )}
+      <CloudNotice />
       <DeviceArrivedNotice />
       {data.inboxPending > 0 && (
         <button className="notice" onClick={() => navigate('/inbox')}>
