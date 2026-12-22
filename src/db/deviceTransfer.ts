@@ -51,7 +51,7 @@ const SHARED: StoreName[] = ['charSnapshots', 'ownChars'];
 const SKIP: StoreName[] = ['trash', 'meta', 'aiPermissions'];
 
 type Row = Record<string, unknown>;
-const isShared = (s: StoreName, r: Row) => SHARED.includes(s) || (s === 'rules' && r.workId == null);
+export const isShared = (s: StoreName, r: Row) => SHARED.includes(s) || (s === 'rules' && r.workId == null);
 
 /** 作品1つ分の記録を、表（ストア）ごとに集める */
 export async function collectWork(workId: string): Promise<Record<StoreName, unknown[]>> {

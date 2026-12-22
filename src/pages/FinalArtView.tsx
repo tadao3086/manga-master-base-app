@@ -171,7 +171,7 @@ export default function FinalArtView({ episodeId, page }: { episodeId: string; p
         </Card>
       )}
 
-      <p className="muted small">完成原稿の絵はこの端末の中にだけ保存されます（Claude に見せる作品情報には入りません）。大事な絵は設定のバックアップで守れます。</p>
+      <p className="muted small">完成原稿の絵はこのアプリの中だけに保存されます（Claude に見せる作品情報には入りません）。大事な絵は設定のバックアップで守れます。</p>
 
       {adding && (
         <AddArt

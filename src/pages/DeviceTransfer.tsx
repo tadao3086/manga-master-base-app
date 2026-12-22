@@ -150,7 +150,7 @@ export default function DeviceTransferPage() {
   return (
     <div className="stack">
       <p className="muted small">
-        いまの端末：<b>{me.name}</b>。作品は端末ごとに保存されています。他の端末へは、作品の画面の「他の端末へ送る」で送れます。届いたものは{KEEP_DAYS}日たつと消えます。
+        いまの端末：<b>{me.name}</b>。ふだんは設定の「クラウド保存」で自動で同じ中身になります。止めている端末では、作品の画面に「他の端末へ送る」が出ます。届いたものは{KEEP_DAYS}日たつと消えます。
       </p>
       {error && <p className="error">{error}</p>}
 

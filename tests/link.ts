@@ -215,4 +215,24 @@ await t('CHARACTER BASE 用のコードは、CHARACTER BASE の箱だけ使え�
   assert.equal((await nb(cb, '/link/v1/cb/items', {}, CB)).body.items.length, 0);
 });
 
+await t('クラウド保存（MANGA BLOCKING）：連携コードで読み書きでき、ほかのコード・ほかの置き場とは混ざらない', async () => {
+  const code = (await owner('/api/link/codes', { method: 'POST', body: JSON.stringify({ name: 'テスト' }) })).body.code as string;
+  const cb = (await owner('/api/link/codes', { method: 'POST', body: JSON.stringify({ name: 'CB', app: 'cb' }) })).body.code as string;
+  assert.equal((await nb('mmbl_' + 'x'.repeat(40), '/link/v1/sync/changes?since=0')).status, 401);
+  assert.equal((await nb(cb, '/link/v1/sync/changes?since=0')).status, 403, 'CHARACTER BASE 用のコードでは使えない');
+  const c0 = (await nb(code, '/link/v1/sync/changes?since=0')).body;
+  assert.equal(c0.rows.length, 0);
+  const row = (base: number, name: string) => ({ method: 'POST', body: JSON.stringify({ device: 'iPhone', fmt: 2, epoch: c0.epoch, rows: [{ key: 'projects/prj_1', base, json: JSON.stringify({ id: 'prj_1', name }), blobs: [] }] }) });
+  const r1 = (await nb(code, '/link/v1/sync/push', row(0, '架空'))).body.results[0];
+  assert.ok(r1.rev > 0);
+  assert.equal((await nb(code, '/link/v1/sync/push', row(0, '古い端末から'))).body.results[0].rev, null, '先に直されていたら断る');
+  assert.equal((await nb(code, '/link/v1/sync/changes?since=0')).body.rows[0].json, JSON.stringify({ id: 'prj_1', name: '架空' }));
+  assert.equal((await owner('/api/sync/changes?since=0')).body.rows.length, 0, 'MANGA MASTER BASE の作品とは別の置き場');
+  const h = 'a'.repeat(64);
+  assert.equal((await nb(code, `/link/v1/sync/blob?hash=${h}&part=1&parts=1`, { method: 'POST', body: 'QUJD' })).status, 200);
+  assert.equal((await owner('/api/sync/info')).body.used, (await nb(code, '/link/v1/sync/info')).body.used, '残りは両方の合計');
+  const id = (await owner('/api/link/status')).body.codes.find((x: any) => x.name === 'テスト').id;
+  await owner(`/api/link/codes/${id}/revoke`, { method: 'POST' });
+  assert.equal((await nb(code, '/link/v1/sync/changes?since=0')).status, 401, '取り消したコードでは使えない');
+});
 console.log(`  ${passed}件 OK`);

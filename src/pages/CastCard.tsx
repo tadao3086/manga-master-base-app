@@ -194,7 +194,7 @@ function CharImageField({ image, onPick, onRemove }: { image: StoredImage | null
             </button>
           ))}
       </div>
-      <p className="muted small">画像はこの端末の中だけに保存します（バックアップには入り、AIへの引き継ぎ資料には入りません）。</p>
+      <p className="muted small">画像はこのアプリの中だけに保存します（バックアップには入り、AIへの引き継ぎ資料には入りません）。</p>
     </div>
   );
 }

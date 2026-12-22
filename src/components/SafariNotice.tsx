@@ -1,5 +1,7 @@
 // Safari のまま使っている iPhone・iPad の人にだけ、「ホーム画面に追加して使う」を案内する（作品は端末の中にしかないため）
 import { useState } from 'react';
+import { syncEnabled } from '../db/sync';
+import { LITE } from '../lib/mode';
 import { Modal } from './ui';
 
 const KEY = 'mmb-safari-notice-until';
@@ -16,6 +18,7 @@ function hidden() {
 export function SafariNotice({ force = false }: { force?: boolean }) {
   const [open, setOpen] = useState(false);
   const [gone, setGone] = useState(false);
+  const cloud = !LITE && syncEnabled();
   if (!force && (gone || !isIos() || isStandalone() || hidden())) return null;
   return (
     <>
@@ -42,7 +45,7 @@ export function SafariNotice({ force = false }: { force?: boolean }) {
       </div>
       {open && (
         <Modal title="ホーム画面に追加して使う" onClose={() => setOpen(false)}>
-          <p className="small">このアプリの作品は、この端末の中にだけ保存しています。Safariのまま使うと、iPhoneが自動で整理したときや、Safariの「履歴とWebサイトデータを消去」をしたときに、作品が消えることがあります。</p>
+          <p className="small">作品は、この端末の中に保存しています。Safariのまま使うと、iPhoneが自動で整理したときや、Safariの「履歴とWebサイトデータを消去」をしたときに、作品が消えることがあります。</p>
           <p className="field-label">追加のしかた</p>
           <ol className="small link-steps">
             <li>画面の下（iPadは上）の共有ボタン（四角から矢印が出たマーク）を押す</li>
@@ -50,7 +53,11 @@ export function SafariNotice({ force = false }: { force?: boolean }) {
             <li>ホーム画面にできた「M.M.BASE」から開く</li>
           </ol>
           <p className="field-label">もうSafariで作品を作っているとき</p>
-          <p className="small">Safariとホーム画面のアプリは、保存場所が別です。先にSafariで「設定 → バックアップを作る」で保存し、ホーム画面のアプリの「設定 → ZIPから復元」で読み込むと移せます。</p>
+          {cloud ? (
+            <p className="small">ホーム画面のアプリで、同じパスワードでログインすると、クラウド保存した作品が自動で出ます。先にSafariで「設定 → クラウド保存」が「保存済み」になっているか確かめてください。</p>
+          ) : (
+            <p className="small">Safariとホーム画面のアプリは、保存場所が別です。先にSafariで「設定 → バックアップを作る」で保存し、ホーム画面のアプリの「設定 → ZIPから復元」で読み込むと移せます。</p>
+          )}
           <button className="btn primary wide" onClick={() => setOpen(false)}>
             わかった
           </button>

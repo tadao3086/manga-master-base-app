@@ -9,7 +9,7 @@ export function fakeD1(): D1Like & { raw: DatabaseSync } {
     first: async <T>() => ((raw.prepare(sql).get(...(args as never[])) as T) ?? null),
     all: async <T>() => ({ results: raw.prepare(sql).all(...(args as never[])) as T[] }),
     run: async () => raw.prepare(sql).run(...(args as never[])),
-    exec: () => raw.prepare(sql).run(...(args as never[])),
+    exec: () => (/RETURNING/.test(sql) ? { results: raw.prepare(sql).all(...(args as never[])) } : raw.prepare(sql).run(...(args as never[]))),
   });
   return {
     raw,

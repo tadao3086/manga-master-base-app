@@ -3,6 +3,7 @@
 // パスワードを変えると、全端末のログインが無効になる（ログインの印をパスワードで署名しているため）。
 import { handleMcp, handleOwnerApi, type D1Like } from './server/ai';
 import { handleLinkOwner, handleLinkPublic } from './server/link';
+import { handleSync } from './server/sync';
 import { clearFails, lockedMinutes, recordFail } from './server/loginGuard';
 
 interface Fetcher {
@@ -18,7 +19,7 @@ const COOKIE = 'mmb_session';
 const MAX_AGE = 30 * 24 * 60 * 60; // 30日
 /**
  * ログインしていなくても返してよいもの。どれもアプリの部品で、作品データは入っていない
- * （作品データは端末の中にだけある）。画面の控え（サービスワーカー）を新しい版に入れ替えるために、
+ * （作品データは、ログインが必要な /api/ からしか取れない）。画面の控え（サービスワーカー）を新しい版に入れ替えるために、
  * ログイン前でも受け取れる必要がある。画面そのもの（HTML）と /api/ はログインが必要。
  */
 const PUBLIC = new Set(['/login', '/api/login', '/api/logout', '/version.json', '/manifest.webmanifest', '/favicon.png', '/apple-touch-icon-v2.png', '/icon-192.png', '/icon-512-v2.png', '/icon-maskable-512.png', '/sw.js', '/registerSW.js']);
@@ -144,7 +145,7 @@ export default {
       if (path.startsWith('/api/') || path === '/mcp' || path.startsWith('/mcp/') || path.startsWith('/link/') || path.startsWith('/.well-known/oauth'))
         return json({ ok: false, error: '手軽コースでは使えません（サーバーの機能は、しっかりコースだけです）。' }, 404);
       const res = await env.ASSETS.fetch(req);
-      const isHtml = (res.headers.get('Content-Type') ?? '').includes('text/html');
+      const isHtml = (res.headers.get('Content-Type') ?? '').includes('text/html') && !/^\/update(\.html)?$/.test(path); // 更新のページは、アプリの画面の控えにしない
       return withHeaders(res, isHtml ? { [APP_MARK]: '1', 'Cache-Control': 'no-cache' } : {});
     }
 
@@ -215,10 +216,11 @@ export default {
       return json({ ok: false, error: 'login required' }, 401);
     }
     if (path.startsWith('/api/ai/')) return withHeaders(await handleOwnerApi(req, env.AI_DB, path, url.origin));
+    if (path.startsWith('/api/sync/')) return withHeaders(await handleSync(req, env.AI_DB, url));
     if (path.startsWith('/api/link/')) return withHeaders(await handleLinkOwner(req, env.AI_DB, path, url.origin));
     if (path.startsWith('/api/')) return json({ ok: false, error: 'not found' }, 404);
     const res = await env.ASSETS.fetch(req);
-    const isHtml = (res.headers.get('Content-Type') ?? '').includes('text/html');
+    const isHtml = (res.headers.get('Content-Type') ?? '').includes('text/html') && !/^\/update(\.html)?$/.test(path); // 更新のページは、アプリの画面の控えにしない
     return withHeaders(res, isHtml ? { [APP_MARK]: '1', 'Cache-Control': 'no-cache' } : {});
   },
 };

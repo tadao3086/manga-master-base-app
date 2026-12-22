@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import { BackupError, applyRestore, createBackup, inspectBackup, lastBackupAt, markBackupSaved, recoveryInfo, restoreRecovery, type BackupManifest, type RestorePlan } from '../db/backup';
+import { syncEnabled } from '../db/sync';
+import { LITE } from '../lib/mode';
 import { STORE_LABEL, type StoreName } from '../db/types';
 import { Card, Confirm, Modal, fmtDate, toast, useAsync } from '../components/ui';
 
@@ -66,7 +68,11 @@ export default function BackupCard() {
       <p className="muted small">
         作品・話・案（画像も含む）・CHARACTER BASE の写し・一時保管を、ZIP 1つにまとめて保存します。iPhoneでは「ファイルに保存」を選んでください。機種変更やデータが消えたときは、このZIPから戻せます。
       </p>
+      {!LITE && syncEnabled() ? (
+        <p className="muted small">作品はクラウド保存でも自動で残ります。ZIPは、まちがえて消したときや、前の状態に戻したいときの控えです。「全部入れ替える」で戻すと、ほかの端末の中身も同じように入れ替わります。</p>
+      ) : (
       <p className="warn-text small">⚠ 作品はこの端末の中にだけあります。<b>ホーム画面のアイコンを削除すると、作品もいっしょに消えます</b>（アイコンを新しくするために入れ替えるときも同じです）。Safariの「履歴とWebサイトデータを消去」でも消えることがあります。アイコンを入れ替える前と、大事な作品は、こまめにバックアップしてください。</p>
+      )}
       <dl className="kv">
         <dt>前回のバックアップ</dt>
         <dd>{info.data?.last ? fmtDate(info.data.last) : 'まだありません'}</dd>

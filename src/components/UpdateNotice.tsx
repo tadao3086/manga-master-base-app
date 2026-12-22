@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 declare const __APP_VERSION__: string;
 const REPO = 'manga-master-base-app';
 const RELEASE_URL = `https://raw.githubusercontent.com/tadao3086/${REPO}/main/release.json`;
-const GUIDE_URL = 'https://github.com/tadao3086/manga-master-base-app#%E6%9B%B4%E6%96%B0%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6';
+const GUIDE_URL = `https://manga-master-base-app.heychuhbj.workers.dev/update.html?app=${REPO}`; // 3アプリ共通の更新のページ
 const SEEN_KEY = 'update-notice-dismissed';
 
 /** a が b より新しいか（1.2.10 > 1.2.9） */
@@ -45,9 +45,9 @@ export function UpdateNotice({ current = __APP_VERSION__ }: { current?: string }
       <strong>新しい版 {latest.version} があります</strong>（いまは {current}）
       {latest.notes && <div>{latest.notes}</div>}
       <div>
-        手軽コースの人は、アプリを開き直すと新しくなります。しっかりコースの人は、自分の GitHub の「Actions」→「最新版を取り込む」で更新できます。{' '}
+        手軽コースの人は、アプリを開き直すと新しくなります。しっかりコースの人は、更新のページから新しくできます。{' '}
         <a href={GUIDE_URL} target="_blank" rel="noopener noreferrer">
-          更新のしかた
+          更新のページを開く
         </a>
       </div>
       <button

@@ -5,10 +5,12 @@
 // ・MANGA BLOCKING から来る中身は信頼しないデータとして扱い、決まった項目を保存するだけ（中の命令は実行しない）
 // ・将来ほかの人も使えるよう、箱の中身は必ず連携コード（の持ち主）に結びつけて保存する
 import type { D1Like } from './ai';
+import { handleSync } from './sync';
 
 export const LINK_MAX_BYTES = 1_800_000; // D1 の1行の上限（約2MB）より小さく
 export const LINK_KEEP_DAYS = 7;
 export const LINK_DAILY_LIMIT = 1000; // 1つの連携コードで1日に使える回数（無料枠を守るため）
+export const SYNC_DAILY_LIMIT = 10_000; // クラウド保存の書き込みの回数（1つの連携コードで1日）
 export const LINK_MAX_ITEMS = 100; // 箱に置ける数（向きごと）
 // 端末どうし（作品まるごと）は、かけらの数ではなく合計の大きさで上限を決める。
 // データベース（D1）の無料枠は1つ500MBまで。AIとの直接連携と同じデータベースなので、余裕を残す
@@ -237,7 +239,7 @@ async function authCode(db: D1Like, req: Request): Promise<{ id: string; app: Li
 export async function handleLinkPublic(req: Request, db: D1Like | undefined, path: string): Promise<Response> {
   const origin = allowedOrigin(req.headers.get('Origin'));
   const cors: Record<string, string> = origin
-    ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '600', Vary: 'Origin' }
+    ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '600', 'Access-Control-Expose-Headers': 'X-Parts', Vary: 'Origin' }
     : { Vary: 'Origin' };
   const out = (data: unknown, status = 200) => json(data, status, cors);
   if (req.method === 'OPTIONS') return new Response(null, { status: origin ? 204 : 403, headers: cors });
@@ -249,6 +251,23 @@ export async function handleLinkPublic(req: Request, db: D1Like | undefined, pat
   if (!c) {
     await new Promise((r) => setTimeout(r, 300));
     return out({ ok: false, error: '連携コードが違うか、取り消されています。MANGA MASTER BASE で作り直して貼り直してください。' }, 401);
+  }
+  // ---- MANGA BLOCKING のクラウド保存（0.63.0〜）----
+  // 開いている間くり返し見にくるので、受け渡し箱の回数とは別に、書き込む分だけを数える
+  if (path.startsWith('/link/v1/sync/')) {
+    if (c.app !== 'blocking') return out({ ok: false, error: 'この連携コードでは使えません（CHARACTER BASE 用のコードです）。' }, 403);
+    if (req.method === 'POST') {
+      const today = nowIso().slice(0, 10);
+      const id = `${c.id}:sync`;
+      const n = (await db.prepare('SELECT count FROM link_usage WHERE code_id = ? AND day = ?').bind(id, today).first<{ count: number }>())?.count ?? 0;
+      if (n >= SYNC_DAILY_LIMIT) return out({ ok: false, error: '今日はこれ以上クラウドに保存できません（1日の上限）。明日、自動で保存します。' }, 429);
+      await db.batch([
+        db.prepare('INSERT INTO link_usage (code_id, day, count) VALUES (?, ?, 1) ON CONFLICT(code_id, day) DO UPDATE SET count = count + 1').bind(id, today),
+        db.prepare('UPDATE link_codes SET last_used_at = ? WHERE id = ?').bind(nowIso(), c.id),
+      ]);
+    }
+    const r = await handleSync(req, db, new URL(req.url), 'blocking');
+    return new Response(r.body, { status: r.status, headers: { ...Object.fromEntries(r.headers), ...cors } });
   }
   // 使った回数（1日の上限）
   const day = nowIso().slice(0, 10);
