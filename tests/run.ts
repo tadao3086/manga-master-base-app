@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { createWork, getWork, listTrash, listWorks, loadDashboard, purgeTrash, restoreTrash, trashWork, updateWork, setWorkCover } from '../src/db/repo';
 import { db, resetConnection } from '../src/db/db';
-import { DATA_FORMAT_VERSION, STORES } from '../src/db/types';
+import { DATA_FORMAT_VERSION, REQUEST_PURPOSE_LABEL, STORES, type RequestPurpose } from '../src/db/types';
 import { readFileSync, readdirSync } from 'node:fs';
 import { parseIncoming, resolveTarget, makeTemplate, stripReplyHeaders } from '../src/lib/intake';
 import { fileAllReady, fileInboxItem, ingest, listInbox, setInboxTarget } from '../src/db/inbox';
@@ -1590,7 +1590,7 @@ await t('服装（0.57.0）：いつもの目印と着替えを分け、コマ�
   // 引き継ぎ資料の項目名に、目印・基本・着替えの使い分けが付く
   assert.ok(OUTFIT_NOTE.mustKeep.includes('どのコマでも'));
   assert.ok(OUTFIT_NOTE.outfitVariations.includes('服装：'));
-  assert.ok(outfitGuide().includes('服装：パパ＝パジャマ'));
+  assert.ok(outfitGuide().includes('服装：〔キャラの名前〕＝〔服の名前〕'));
   // 設計メモの人物の outfit は、MANGA BLOCKINGのファイルと補助情報シートに入る
   const raw = { format: 'mmb-name-draft', version: 1, characters: [{ id: 'A', name: 'パパ', look: '丸メガネ' }], pages: [{ page: 1, rows: [{ panels: [{ figures: [{ who: 'A', x: 0.5, y: 0.6, pose: 'stand', outfit: 'パジャマ（水色のしましま上下）' }] }, { figures: [{ who: 'A', x: 0.5, y: 0.6, pose: 'stand' }] }] }] }] };
   const r = draftToNameToolFile(raw, '服装テスト');
@@ -1603,7 +1603,7 @@ await t('服装（0.57.0）：いつもの目印と着替えを分け、コマ�
 });
 
 await t('視線（0.58.0）：lookAt の相手の方へ顔と体が向き、補助情報シートに「視線」の行が出る', async () => {
-  assert.ok(gazeGuide().includes('視線：ミオ→パパ'));
+  assert.ok(gazeGuide().includes('視線：〔見る人〕→〔見る相手〕'));
   // パペットマン（A）は右、女の子Ver.（B）は左。A は B を、B は読者を見る
   const raw = { format: 'mmb-name-draft', version: 1, characters: [{ id: 'A', name: 'パペットマン' }, { id: 'B', name: 'パペットマン（女の子Ver.）' }], pages: [{ page: 1, rows: [{ panels: [{ figures: [{ who: 'A', x: 0.8, y: 0.6, pose: 'stand', lookAt: 'B' }, { who: 'B', x: 0.2, y: 0.6, pose: 'stand', lookAt: 'reader' }] }] }] }] };
   const r = draftToNameToolFile(raw, '視線テスト');
@@ -2393,6 +2393,28 @@ await t('整合性チェック②③：画像ネーム・完成原稿の依頼�
   assert.equal(arts.images[0].image.size, 5);
   const artReq = await createRequest({ workId: w.id, episodeId: ep.id, purpose: 'artcheck' });
   assert.ok(currentText(artReq, await gatherHandoff(artReq)).includes('整合性チェックのやり方（完成原稿）'));
+  await trashWork(w.id);
+});
+
+await t('依頼文（0.62.2）：どの種類の依頼にも、特定の作品のキャラ名と服が入らない', async () => {
+  const w = await createWork('依頼文の見本テスト');
+  const ep = await createEpisode(w.id, { number: 1, title: '第1話', pageCount: 1 });
+  for (const kind of ['textname', 'imagename'] as const) {
+    const p = await addProposal(ep.id, { kind, page: 1, ai: 'Claude', content: '■上段\n主人公が歩く。' });
+    await setProposalStatus(p.id, 'adopted');
+  }
+  // 依頼の種類の一覧から作るので、種類が増えても自動で確かめる
+  const purposes = Object.keys(REQUEST_PURPOSE_LABEL) as RequestPurpose[];
+  for (const k of ['story', 'textname', 'imagename', 'namedraft', 'namecheck', 'imagecheck', 'artcheck', 'free', 'check'] as const) assert.ok(purposes.includes(k), k);
+  const bundle = await buildBundle(w.id);
+  for (const purpose of purposes) {
+    const req = await createRequest({ workId: w.id, episodeId: ep.id, page: 1, purpose });
+    const texts = [currentText(req, await gatherHandoff(req)), buildHandoff(composeHandoff(bundle, req, 'mcp'), {})]; // アプリの依頼文と、直接連携の依頼文
+    for (const text of texts) {
+      assert.ok(text.length > 100, purpose);
+      for (const word of ['パパ', 'ミオ', 'ハナ', 'エプロン', 'パジャマ', '制服']) assert.ok(!text.includes(word), `${purpose} に「${word}」が入っている`);
+    }
+  }
   await trashWork(w.id);
 });
 
