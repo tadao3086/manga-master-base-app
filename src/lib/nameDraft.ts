@@ -400,7 +400,7 @@ export function draftGuide(): string {
     `  - bg：コマの背景（任意）。${PANEL_BGS.map((b) => `${b.id}（${b.name}）`).join('、')}。frame:"none" は枠なしのコマ、overflow:true はぶち抜き（人物が枠からはみ出す）。`,
     '  - 大ゴマにしたいコマは、段の height やコマの width を大きくする。',
     '- 座標 x・y はコマの中の割合（左上0・右下1）。人物の x・y は体の中心あたり。',
-    '- 人物：{"who":"A"（モブは null）,"x":0.5,"y":0.6,"pose":"stand","view":"side","facing":"left","shot":"full","size":1,"lookAt":"B","outfit":"パジャマ（水色のしましま上下）"}',
+    '- 人物：{"who":"A"（モブは null）,"x":0.5,"y":0.6,"pose":"stand","view":"side","facing":"left","shot":"full","size":1,"lookAt":"B","outfit":"服の名前（色・形）"}',
     '  - lookAt：このコマでだれを見ているか（任意）。キャラID か "reader"（読者を見る）。同じコマの相手なら、変換のときに顔と体がその人の方へ自動で向く（facing より優先）。補助情報シートの「視線」の行にもなる。',
     '  - outfit：このコマでの服（任意）。MANGA BLOCKINGの補助情報シートの「服装」の行になる。基本衣装なら省く。',
     '  - shot：long（ロング。場所を見せ人物は小さく）／full（全身）／knee（膝上）／bust（バストアップ）／upper（上半身）／face（顔アップ）／extreme（超アップ）／eyes（目だけ。目元のパーツになる）／part（部分。手のパーツになる）。size は全身のときの大きさの倍率（0.3〜2）。',
