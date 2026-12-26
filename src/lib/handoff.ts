@@ -8,8 +8,12 @@ export interface HandoffOfficial {
   id: string;
   no: number;
   content: string;
+  group?: OfficialGroup; // 別々に外せるまとまり（無ければ「正式版」のレ点1つでまとめて外す）
 }
+export type OfficialGroup = 'prevStory' | 'story' | 'prev' | 'current';
+export const OFFICIAL_GROUP_LABEL: Record<OfficialGroup, string> = { prevStory: '前の話のストーリー', story: 'ストーリー', prev: '前のページ', current: 'いまのページ' };
 export interface HandoffCast {
+  key: string; // キャラID|派生|世界線
   name: string;
   role: string;
   note: string;
@@ -40,6 +44,7 @@ export interface HandoffData {
   decisions: { decided: { text: string; reason: string }[]; open: { text: string; reason: string }[]; rejected: { text: string; reason: string }[] };
   replyTemplate: string;
   extra?: string; // 頼む内容ごとの追加の説明（画像ネームの下書きの書き方など）
+  extraNoCast?: string; // 登場キャラを1人も入れないときの説明（「登場キャラ」の欄を指す案内のない形）
 }
 
 export type SectionKey = 'design' | 'official' | 'cast' | 'rules' | 'koma' | 'foreshadow' | 'timeline' | 'memory' | 'decisions';
@@ -67,6 +72,33 @@ export function defaultOn(purpose: RequestPurpose, key: SectionKey): boolean {
 
 export function isOn(purpose: RequestPurpose, sections: Record<string, boolean>, key: SectionKey): boolean {
   return sections[key] ?? defaultOn(purpose, key);
+}
+
+/** 新しい依頼のレ点の始まり。見比べる依頼（整合性）だけは登録したキャラを入れ、ほかは1人も入れない */
+export function startSections(purpose: RequestPurpose): Record<string, boolean> {
+  const compare = purpose === 'check' || purpose === 'namecheck' || purpose === 'imagecheck' || purpose === 'artcheck';
+  return compare ? {} : { cast: false };
+}
+
+// レ点の記録：1つずつの記録（cast:… / official:…）→ 前の版のまとめたレ点（cast / official）→ 頼む内容ごとの決まり、の順に見る
+export const castKey = (c: Pick<HandoffCast, 'key'>) => `cast:${c.key}`;
+export const officialKey = (o: Pick<HandoffOfficial, 'group'>) => (o.group ? `official:${o.group}` : 'official');
+export const isCastOn = (d: HandoffData, sections: Record<string, boolean>, c: HandoffCast) => sections[castKey(c)] ?? isOn(d.purpose, sections, 'cast');
+export const isOfficialOn = (d: HandoffData, sections: Record<string, boolean>, o: HandoffOfficial) => sections[officialKey(o)] ?? isOn(d.purpose, sections, 'official');
+
+/** レ点で選んだキャラ・正式版だけにした材料 */
+function pickData(d: HandoffData, sections: Record<string, boolean>): HandoffData {
+  return { ...d, cast: d.cast.filter((c) => isCastOn(d, sections, c)), officials: d.officials.filter((o) => isOfficialOn(d, sections, o)) };
+}
+
+/** 資料に入る項目と、その文 */
+function sectionsIn(picked: HandoffData, sections: Record<string, boolean>): { key: SectionKey; text: string }[] {
+  return SECTION_KEYS.flatMap((key) => {
+    // 登場キャラと正式版は、もう選んだものだけになっている
+    if (key !== 'cast' && key !== 'official' && !isOn(picked.purpose, sections, key)) return [];
+    const text = sectionText(picked, key);
+    return text ? [{ key, text }] : [];
+  });
 }
 
 export function targetLabel(d: Pick<HandoffData, 'workTitle' | 'episodeNumber' | 'episodeTitle' | 'page'>): string {
@@ -124,7 +156,8 @@ export function sectionText(d: HandoffData, key: SectionKey): string | null {
 }
 
 /** 全文を組み立てる */
-export function buildHandoff(d: HandoffData, sections: Record<string, boolean>): string {
+export function buildHandoff(all: HandoffData, sections: Record<string, boolean>): string {
+  const d = pickData(all, sections);
   const out: string[] = [
     `# 制作依頼：${targetLabel(d)}（${REQUEST_PURPOSE_LABEL[d.purpose]}）`,
     'これは漫画制作の引き継ぎ資料です。下の正式版・設定・決定事項を前提にして作業してください。正式版を書き換えるのではなく、案として返してください。',
@@ -132,14 +165,62 @@ export function buildHandoff(d: HandoffData, sections: Record<string, boolean>):
     '## 頼みたいこと',
     d.instruction.trim() || '（ここに頼みたいことを書いてください）',
   ];
-  for (const k of SECTION_KEYS) {
-    if (!isOn(d.purpose, sections, k)) continue;
-    const t = sectionText(d, k);
-    if (t) out.push('', `## ${SECTION_LABEL[k]}`, t);
-  }
-  if (d.extra) out.push('', d.extra);
+  for (const s of sectionsIn(d, sections)) out.push('', `## ${SECTION_LABEL[s.key]}`, s.text);
+  const extra = d.cast.length ? d.extra : (d.extraNoCast ?? d.extra);
+  if (extra) out.push('', extra);
   out.push('', '## 返し方', d.replyTemplate);
   return out.join('\n');
+}
+
+// ---------- 選んでいないキャラの名前が残っていないか ----------
+const plain = (s: string) => s.normalize('NFKC').toLowerCase();
+const isLatin = (c: string | undefined) => !!c && /[\p{Script=Latin}0-9]/u.test(c);
+
+/** 文の中の名前の場所。英字の名前は、別の単語の一部（Al と also など）を数えない */
+function nameSpots(text: string, name: string): number[] {
+  const out: number[] = [];
+  for (let i = text.indexOf(name); i >= 0; i = text.indexOf(name, i + 1)) {
+    const end = i + name.length;
+    if ((isLatin(name[0]) && isLatin(text[i - 1])) || (isLatin(name[name.length - 1]) && isLatin(text[end]))) continue;
+    out.push(i);
+  }
+  return out;
+}
+
+export interface LeftName {
+  name: string;
+  places: string[];
+}
+
+/** 選んでいない登録キャラの名前が、依頼文に入る本文のどこに残っているか（知らせるだけで、本文は変えない） */
+export function findLeftNames(d: HandoffData, sections: Record<string, boolean>, o: { editedText?: string | null; more?: { place: string; text: string }[] } = {}): LeftName[] {
+  const picked = pickData(d, sections);
+  const on = new Set(picked.cast.map((c) => plain(c.name.trim())));
+  const all = [...new Set(d.cast.map((c) => c.name.trim()).filter(Boolean))];
+  const off = all.filter((n) => !on.has(plain(n)));
+  if (!off.length) return [];
+  const texts: { place: string; text: string }[] = [];
+  if (typeof o.editedText === 'string') texts.push({ place: '手で直した全文', text: o.editedText });
+  else {
+    texts.push({ place: '作品名・話のタイトル', text: `${d.workTitle}\n${d.episodeTitle}` }, { place: '頼みたいこと', text: d.instruction });
+    for (const x of picked.officials) texts.push({ place: x.label.replace(/^\d+ページ（前のページ）/, '前のページ').replace('（いまの正式版）', ''), text: x.content });
+    for (const c of picked.cast) texts.push({ place: `登場キャラ「${c.name}」の設定`, text: sectionText({ ...picked, cast: [c] }, 'cast') ?? '' });
+    for (const s of sectionsIn(picked, sections)) if (s.key !== 'official' && s.key !== 'cast' && s.key !== 'koma') texts.push({ place: SECTION_LABEL[s.key], text: s.text });
+    texts.push(...(o.more ?? []));
+  }
+  const ready = texts.map((t) => ({ place: t.place, text: plain(t.text) }));
+  return off.flatMap((name) => {
+    const n = plain(name);
+    // 「花」を探すとき、登録してある「花子」の中の「花」は数えない
+    const longer = all.map(plain).filter((x) => x !== n && x.includes(n));
+    const places = ready
+      .filter((t) => {
+        const covered = longer.flatMap((l) => nameSpots(t.text, l).map((i) => [i, i + l.length]));
+        return nameSpots(t.text, n).some((i) => !covered.some(([a, b]) => a <= i && i + n.length <= b));
+      })
+      .map((t) => t.place);
+    return places.length ? [{ name, places: [...new Set(places)] }] : [];
+  });
 }
 
 /** 秘密の値らしきもの（パスワード・APIキーなど）。見つかったら送る前に止める */

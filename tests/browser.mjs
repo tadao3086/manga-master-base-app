@@ -700,7 +700,7 @@ for (const [label, width, height] of [
   await page.getByText('秘密の情報が入っていませんか？').waitFor();
   ok(true, '制作依頼：パスワードらしき行があると送る前に止める');
   await page.locator('.modal').getByRole('button', { name: 'やめる' }).click().catch(async () => page.locator('.modal').getByRole('button', { name: '閉じる' }).click());
-  await page.getByRole('button', { name: '自動で組み立て直す' }).click();
+  await page.locator('.sec-note').getByRole('button', { name: '自動で組み立て直す' }).click();
   await page.locator('.modal').getByRole('button', { name: '組み立て直す' }).click();
   await page.locator('pre.handoff', { hasText: 'requestId:' }).waitFor();
   await page.getByRole('button', { name: '📋 プロンプトをコピー' }).click();

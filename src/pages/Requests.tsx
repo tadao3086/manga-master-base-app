@@ -3,12 +3,26 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { nameCheckState } from '../db/nameCheck';
 import { isCheckKind } from '../lib/nameCheck';
 import CheckImages from '../components/CheckImages';
-import { createRequest, currentText, gatherHandoff, getRequest, listRequests, markSent, refStatus, refVersionsOf, requestOutcomes, requestTitle, trashRequest, updateRequest, type RequestOutcome } from '../db/requests';
+import { createRequest, currentText, gatherHandoff, getRequest, leftNames, listRequests, markSent, refStatus, refVersionsOf, requestOutcomes, requestTitle, trashRequest, updateRequest, type RequestOutcome } from '../db/requests';
 import { slotHref } from '../db/searchIndex';
 import { listWorks } from '../db/repo';
 import { db } from '../db/db';
 import { AI_LIST, KIND_LABEL, PSTATUS_LABEL, REQUEST_PURPOSE_LABEL, type Episode, type Proposal, type RequestPurpose, type Work } from '../db/types';
-import { SECTION_KEYS, SECTION_LABEL, findSecrets, isOn, sectionText, targetLabel } from '../lib/handoff';
+import {
+  OFFICIAL_GROUP_LABEL,
+  SECTION_KEYS,
+  SECTION_LABEL,
+  castKey,
+  findSecrets,
+  isCastOn,
+  isOfficialOn,
+  isOn,
+  officialKey,
+  sectionText,
+  targetLabel,
+  type HandoffOfficial,
+  type OfficialGroup,
+} from '../lib/handoff';
 import { komaRuleCount } from '../lib/komaRules';
 import { ruleLevel } from '../db/rules';
 import { navigate } from '../lib/router';
@@ -181,6 +195,22 @@ function NewRequestModal({ works, episodes, onClose }: { works: Work[]; episodes
   );
 }
 
+/** 例：1ページのテキストネーム 第2版 */
+const officialNote = (o: HandoffOfficial) => `${o.label.replace(/（いまの正式版）|（前のページ）/, '')} 第${o.no}版`;
+
+/** 「資料に入れるもの」のレ点1つ */
+function SecCheck({ on, disabled = false, onChange, label, note }: { on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string; note: string }) {
+  return (
+    <label className={`check${disabled ? ' muted' : ''}`}>
+      <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        {label}
+        <span className="muted small">{note}</span>
+      </span>
+    </label>
+  );
+}
+
 export function RequestEditor({ id }: { id: string }) {
   const { data, error, reload } = useAsync(async () => {
     const r = await getRequest(id);
@@ -209,6 +239,7 @@ export function RequestEditor({ id }: { id: string }) {
   const r = data?.r;
   const h = data?.h ?? null;
   const text = useMemo(() => (r && h ? currentText(r, h) : ''), [r, h]);
+  const left = useMemo(() => (r && h ? leftNames(r, h) : []), [r, h]);
   useEffect(() => () => (window.clearTimeout(timer.current), window.clearTimeout(timer2.current)), []);
 
   if (error) return <p className="error">{error}</p>;
@@ -248,7 +279,7 @@ export function RequestEditor({ id }: { id: string }) {
           a.remove();
           setTimeout(() => URL.revokeObjectURL(a.href), 10000);
         }
-        await markSent(r.id, text, refVersionsOf(h));
+        await markSent(r.id, text, refVersionsOf(h, r.sections));
         toast(how === 'copy' ? 'コピーしました。AIに貼ってください。返事は振り分け窓口の「生成したテキストを取り込む」で取り込めます' : '.md ファイルを保存しました。AIに渡してください');
         reload();
       } catch {
@@ -416,36 +447,86 @@ export function RequestEditor({ id }: { id: string }) {
       )}
 
       <Card title="2. 資料に入れるもの">
-        {r.editedText !== null && <p className="warn-text small">全文を手で直しています。ここを変えても全文には反映されません（「自動で組み立て直す」で戻せます）。</p>}
+        {r.editedText !== null && (
+          <div className="sec-note" role="status">
+            <p>⚠ 全文を手で直しているので、いまは下のレ点が効きません。「自動で組み立て直す」を押すと、レ点のとおりの全文に戻せます（手で直した分は消えます）。</p>
+            <button className="btn small" onClick={() => setResetting(true)}>
+              自動で組み立て直す
+            </button>
+          </div>
+        )}
         <ul className="sec-list">
           {SECTION_KEYS.map((k) => {
             const t = sectionText(h, k);
-            const on = isOn(r.purpose, r.sections, k);
+            const groups = k === 'official' ? ([...new Set(h.officials.map((o) => o.group))].filter(Boolean) as OfficialGroup[]) : [];
+            if (t && groups.length)
+              return (
+                <li key={k} role="group" aria-label={SECTION_LABEL[k]}>
+                  <p className="sec-head">{SECTION_LABEL[k]}</p>
+                  <ul className="sec-sub">
+                    {groups.map((g) => {
+                      const own = h.officials.filter((o) => o.group === g);
+                      return (
+                        <li key={g}>
+                          <SecCheck on={isOfficialOn(h, r.sections, own[0])} onChange={(v) => save({ sections: { [officialKey(own[0])]: v } })} label={OFFICIAL_GROUP_LABEL[g]} note={`（${own.map(officialNote).join('、')}）`} />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              );
+            if (t && k === 'cast')
+              return (
+                <li key={k} role="group" aria-label={SECTION_LABEL[k]}>
+                  <p className="sec-head">
+                    {SECTION_LABEL[k]}
+                    <span className="muted small">（レ点を付けた人だけ入ります）</span>
+                  </p>
+                  <ul className="sec-sub">
+                    {h.cast.map((c) => {
+                      const kind = [c.role, c.variantName, c.worldName].filter(Boolean).join('・');
+                      return (
+                        <li key={c.key}>
+                          <SecCheck on={isCastOn(h, r.sections, c)} onChange={(v) => save({ sections: { [castKey(c)]: v } })} label={c.name} note={kind && `（${kind}）`} />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              );
             return (
               <li key={k}>
-                <label className={`check${t ? '' : ' muted'}`}>
-                  <input type="checkbox" checked={on && !!t} disabled={!t} onChange={(e) => save({ sections: { ...r.sections, [k]: e.target.checked } })} />
-                  <span>
-                    {SECTION_LABEL[k]}
-                    <span className="muted small">
-                      {!t
-                        ? k === 'koma'
-                          ? '（この頼み事では使いません）'
-                          : '（まだありません）'
-                        : k === 'koma'
-                          ? `（${komaRuleCount(r.purpose)}項目。この頼み事に合うものだけ）`
-                          : k === 'official'
-                          ? `（${h.officials.map((o) => `${o.label.replace(/（いまの正式版）/, '')} 第${o.no}版`).join('、')}）`
-                          : k === 'cast'
-                            ? `（${h.cast.map((c) => c.name).join('、')}）`
-                            : ''}
-                    </span>
-                  </span>
-                </label>
+                <SecCheck
+                  on={isOn(r.purpose, r.sections, k) && !!t}
+                  disabled={!t}
+                  onChange={(v) => save({ sections: { [k]: v } })}
+                  label={SECTION_LABEL[k]}
+                  note={
+                    !t
+                      ? k === 'koma'
+                        ? '（この頼み事では使いません）'
+                        : '（まだありません）'
+                      : k === 'koma'
+                        ? `（${komaRuleCount(r.purpose)}項目。この頼み事に合うものだけ）`
+                        : k === 'official'
+                          ? `（${h.officials.map(officialNote).join('、')}）`
+                          : ''
+                  }
+                />
               </li>
             );
           })}
         </ul>
+        {left.length > 0 && (
+          <div className="sec-note" role="status">
+            {left.map((x) => (
+              <p key={x.name}>
+                ⚠ {x.places.join('、')}に『{x.name}』が残っています。
+              </p>
+            ))}
+            <p className="small">選んでいないキャラの名前です。本文は自動では書き換えません。{r.editedText === null ? '入れたくないときは、その項目のレ点を外すか、元の文を直してください。' : '入れたくないときは、下の「全文を手で直す」で消してください。'}</p>
+          </div>
+        )}
         {h.officials.length === 0 && r.purpose !== 'free' && r.purpose !== 'check' && <p className="muted small">参照できる正式版はまだありません（白紙から頼む形になります）。</p>}
       </Card>
 

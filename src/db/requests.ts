@@ -1,6 +1,6 @@
 // 制作依頼：引き継ぎ資料を組み立て、送った（コピー・保存した）文と参照した版を残す
 import { db, newId, now } from './db';
-import { buildHandoff, type HandoffData } from '../lib/handoff';
+import { buildHandoff, findLeftNames, isOfficialOn, startSections, type HandoffData, type LeftName } from '../lib/handoff';
 import { composeHandoff } from '../lib/bundle';
 import { buildBundle } from './bundle';
 import { CHECK_INSTRUCTION } from './check';
@@ -69,7 +69,7 @@ export async function createRequest(i: NewRequest): Promise<ProductionRequest> {
     purpose: i.purpose,
     ai: i.ai?.trim() ?? '',
     instruction: i.instruction?.trim() || DEFAULT_INSTRUCTION[i.purpose](ep?.number ?? null, page),
-    sections: {},
+    sections: startSections(i.purpose),
     ruleChoice: {},
     editedText: null,
     status: 'draft',
@@ -89,11 +89,12 @@ export async function createRequest(i: NewRequest): Promise<ProductionRequest> {
   return r;
 }
 
+/** 直す。sections は変えたレ点だけを渡す（続けて押しても、前に押したレ点が戻らないように重ねる） */
 export async function updateRequest(id: string, patch: Partial<Pick<ProductionRequest, 'ai' | 'instruction' | 'sections' | 'ruleChoice' | 'editedText' | 'intentional'>>): Promise<ProductionRequest> {
   const d = await db();
   const cur = (await d.get('requests', id)) as ProductionRequest | undefined;
   if (!cur) throw new Error('依頼が見つかりません。');
-  const next: ProductionRequest = { ...cur, ...patch, updatedAt: now() };
+  const next: ProductionRequest = { ...cur, ...patch, sections: { ...cur.sections, ...patch.sections }, updatedAt: now() };
   await d.put('requests', next);
   return next;
 }
@@ -130,8 +131,20 @@ export function currentText(r: ProductionRequest, data: HandoffData): string {
   return r.editedText ?? buildHandoff(data, r.sections);
 }
 
-export function refVersionsOf(data: HandoffData): ProductionRequest['refVersions'] {
-  return data.officials.map((o) => ({ slot: o.slot, id: o.id, no: o.no }));
+/** 選んでいない登録キャラの名前が、送る全文のどこに残っているか */
+export function leftNames(r: ProductionRequest, data: HandoffData): LeftName[] {
+  const more = isCheckKind(r.purpose)
+    ? [
+        { place: 'わざとの所', text: r.intentional ?? '' },
+        { place: '前回の指摘', text: (r.recheck ?? []).map((x) => `${x.place}・${x.label}：${x.problem} → ${x.result}`).join('\n') },
+      ]
+    : [];
+  return findLeftNames(data, r.sections, { editedText: r.editedText, more });
+}
+
+/** 資料に入れた正式版（外したものは「送ったときに見せた正式版」に残さない） */
+export function refVersionsOf(data: HandoffData, sections: Record<string, boolean> = {}): ProductionRequest['refVersions'] {
+  return data.officials.filter((o) => isOfficialOn(data, sections, o)).map((o) => ({ slot: o.slot, id: o.id, no: o.no }));
 }
 
 export function requestTitle(r: ProductionRequest, work?: Work, ep?: Episode | null): string {

@@ -448,7 +448,7 @@ function OwnCharFields({ name, look, memo, set }: { name: string; look: string; 
     <>
       <label className="field">
         <span className="field-label">名前（必ず）</span>
-        <input className="input" value={name} maxLength={OWN_NAME_MAX} onChange={(e) => set('name', e.target.value)} placeholder="例：ハナ" aria-label="キャラの名前" />
+        <input className="input" value={name} maxLength={OWN_NAME_MAX} onChange={(e) => set('name', e.target.value)} placeholder="キャラの名前" aria-label="キャラの名前" />
       </label>
       <label className="field">
         <span className="field-label">見た目の特徴（任意）</span>
