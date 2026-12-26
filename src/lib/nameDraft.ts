@@ -181,7 +181,25 @@ export function checkDraft(raw: unknown): { draft: NameDraft; problems: string[]
   return { draft: d, problems };
 }
 
-const QUOTE = /["“”„‟＂]/;
+const QUOTES = '["“”„‟＂]';
+const QUOTE = new RegExp(QUOTES);
+
+const DRAFT_MARK = new RegExp(`${QUOTES}format\\\\?${QUOTES}\\s*[:：]\\s*\\\\?${QUOTES}${DRAFT_FORMAT}\\\\?${QUOTES}`);
+const DRAFT_LISTS = new RegExp(`${QUOTES}(?:pages|characters)\\\\?${QUOTES}\\s*[:：]\\s*\\[`);
+
+/**
+ * 文の中身がコマ割りの下書き（設計メモの JSON）か（0.65.3）。format が mmb-name-draft で、pages か characters の一覧があるもの。
+ * 前後の説明文・``` ・見出し・“ ” に変わった引用符があっても、途中で切れて JSON として読めなくても見分ける
+ */
+export function isDraftText(text: string): boolean {
+  return text.includes('{') && DRAFT_MARK.test(text) && DRAFT_LISTS.test(text);
+}
+
+/** 同じ下書きかを比べるための形（見出し・空白のちがいは無視する） */
+export function draftKey(text: string): string {
+  const d = safeParse(text, []);
+  return d ? JSON.stringify(d) : text.trim();
+}
 
 /**
  * from の「{」から、対になる「}」までを切り出す（文字列の中のかっこは数えない）。

@@ -7,7 +7,7 @@ import { db, resetConnection } from '../src/db/db';
 import { DATA_FORMAT_VERSION, REQUEST_PURPOSE_LABEL, STORES, type RequestPurpose } from '../src/db/types';
 import { readFileSync, readdirSync } from 'node:fs';
 import { parseIncoming, resolveTarget, makeTemplate, stripReplyHeaders } from '../src/lib/intake';
-import { fileAllReady, fileInboxItem, ingest, listInbox, setInboxTarget } from '../src/db/inbox';
+import { fileAllReady, fileInboxItem, ingest, isDraftReply, listInbox, sendDraftToInbox, setInboxTarget } from '../src/db/inbox';
 import { createForeshadow, createTimelineEvent, foreshadowWarnings, listForeshadows, listTimeline, moveTimelineEvent, trashStoryItem, updateForeshadow } from '../src/db/story';
 import { addCharRef, importCastFromCbWork, listCharRefs, resolveRef, trashCharRef } from '../src/db/charrefs';
 import { isPartial, mergeLines, saveMerged } from '../src/db/official';
@@ -39,7 +39,7 @@ import { migrateStoredImages } from '../src/db/imageMigrate';
 import { parseReturnFile } from '../src/lib/nameReturn';
 import { NAMETOOL_AI, NAMETOOL_AI_OLD, importNameReturn, planNameImport } from '../src/db/nameImport';
 import { serverItemToText } from '../src/lib/aiInbox';
-import { DraftError, draftForPage, draftGuide, draftPages, draftTitle, draftToNameToolFile, shortTail } from '../src/lib/nameDraft';
+import { DraftError, draftForPage, draftGuide, draftPages, draftTitle, draftToNameToolFile, isDraftText, shortTail } from '../src/lib/nameDraft';
 import { enshutsuDraftMap, enshutsuGuide, enshutsuLines, insertEnshutsu, panelAt, parseEnshutsu, toggleWord } from '../src/lib/enshutsu';
 import { OUTFIT_NOTE, outfitGuide } from '../src/lib/cbFields';
 import { migrateProject as migrateNameTool } from '../src/lib/nametool/migrate';
@@ -2720,6 +2720,157 @@ await t('振り分け窓口（0.65.2）：「⸻」の返事が下書きとし�
   // AIから直接届いた1件は、本文の中に見出しの形があっても分けない
   const direct = await ingest(serverItemToText({ id: 'x', ai: 'Claude', work_id: w.id, kind: 'textname', episode_id: ep.id, page: 1, title: '', body: `1コマ目\n\n${oldText}`, base_version_id: null, created_at: '' }), { single: true });
   assert.deepEqual([direct.length, direct[0].body, direct[0].page], [1, `1コマ目\n\n${oldText}`, 1]);
+  await trashWork(w.id);
+});
+
+// ---------- コマ割りの下書きは、どこに貼っても振り分け窓口へ（0.65.3） ----------
+const curly = (s: string) => { let open = false; return s.replace(/"/g, () => ((open = !open) ? '“' : '”')); };
+const draftForms: [string, (json: string) => string][] = [
+  ['JSON だけ', (j) => j],
+  ['1行の JSON', (j) => JSON.stringify(JSON.parse(j))],
+  ['``` で囲んだ', (j) => '```json\n' + j + '\n```'],
+  ['前後に説明文', (j) => `下書きを作りました。\n\n${j}\n\n直すところがあれば教えてください。`],
+  ['引用符が “ ”', curly],
+  ['説明文と ``` と “ ”', (j) => '作りました。\n```json\n' + curly(j) + '\n```\n以上です。'],
+];
+const PLAIN = {
+  story: '人物Aが朝の道を歩く。\n\n⸻\n\n話：3',
+  textname: '1コマ目：朝の道\n人物A「format は何？」\n2コマ目：画面に {"pages": 3} と出る\n人物A「“mmb-name-draft” という名前らしい」',
+  imagename: 'モノクロのページ。{"style":"ink","characters":["人物A"]}',
+} as const;
+
+await t('下書きの見分け（0.65.3）：いろいろな形の下書きを見分け、ふつうの文はまちがえない', () => {
+  for (const [name, f] of draftForms) assert.ok(isDraftText(f(formDraft())), name);
+  assert.ok(isDraftText(formDraft().slice(0, -40)), '途中で切れたもの');
+  for (const [k, s] of Object.entries(PLAIN)) assert.ok(!isDraftText(s) && !isDraftReply(s), k);
+  assert.ok(!isDraftText('{"format":"other","pages":[],"characters":[]}'));
+});
+
+await t('下書きの行き先（0.65.3）：見出しが無ければ開いている画面、あれば見出しを優先する', async () => {
+  const w = await createWork('架空の作品D');
+  const w2 = await createWork('架空の作品E');
+  const ep = await createEpisode(w.id, { title: '', pageCount: 4 });
+  const ep2 = await createEpisode(w.id, { title: '', pageCount: 4 });
+  const other = await createEpisode(w2.id, { title: '', pageCount: 4 });
+  const at = { workId: w.id, episodeId: ep.id, page: 2 };
+  const newest = async () => (await listInbox())[0];
+  const clear = async () => { for (const x of await listInbox()) await trashInboxItem(x.id); };
+  for (const [name, f] of draftForms) {
+    await clear();
+    const r = await sendDraftToInbox(f(formDraft(1)), at, { ai: 'Claude' });
+    const x = await newest();
+    assert.deepEqual([x.kind, x.workId, x.episodeId, x.page, x.problems, draftPages(x.body), x.sourceAi], ['namedraft', w.id, ep.id, 2, [], [2], 'Claude'], name);
+    assert.deepEqual([r.where, r.moved, r.renumbered, r.problem], ['架空の作品D 第1話 2ページ', false, 2, ''], name);
+    assert.ok(draftToNameToolFile(x.body, 'x').file, name);
+  }
+  // 見出しの線が「⸻」になったもの。種類がテキストネームでも、見出しの場所に入る
+  for (const [name, form] of HEAD_FORMS) {
+    await clear();
+    const r = await sendDraftToInbox(form(['schemaVersion: 1', `workId: ${w2.id}`, `episodeId: ${other.id}`, '話: 1', 'page: 3', 'kind: textname', 'sourceAI: ChatGPT'], formDraft(3)), at);
+    const x = (await listInbox()).find((v) => v.kind === 'namedraft')!;
+    assert.deepEqual([x.workId, x.episodeId, x.page, x.problems, r.where, r.moved], [w2.id, other.id, 3, [], '架空の作品E 第1話 3ページ', true], name);
+  }
+  // 見出しに話だけ・ページだけ
+  await clear();
+  assert.equal((await sendDraftToInbox(`---\nschemaVersion: 1\n話: 2\npage: 4\n---\n${formDraft(4)}`, at)).where, '架空の作品D 第2話 4ページ');
+  assert.equal((await newest()).episodeId, ep2.id);
+  await clear();
+  const p3 = await sendDraftToInbox(`---\nschemaVersion: 1\npage: 3\n---\n${formDraft(3)}`, at);
+  assert.deepEqual([p3.where, p3.moved], ['架空の作品D 第1話 3ページ', true]);
+  // 見出しの作品がこのアプリに無いときは、画面の場所に決めつけない
+  await clear();
+  assert.match((await sendDraftToInbox(`---\nworkId: work_none\npage: 2\n---\n${formDraft(2)}`, at)).problem, /ありません/);
+  // 何ページもある下書き・話の全ページで頼んだ返事は、画面のページにそろえない
+  await clear();
+  await sendDraftToInbox(draftOf([1, 2, 3]), at);
+  assert.deepEqual([(await newest()).page, draftPages((await newest()).body)], [null, [1, 2, 3]]);
+  await setProposalStatus((await addProposal(ep.id, { kind: 'textname', page: 3, ai: 'Claude', content: PLAIN.textname })).id, 'adopted');
+  const all = await createRequest({ workId: w.id, episodeId: ep.id, purpose: 'namedraft' });
+  await clear();
+  await sendDraftToInbox(`---\nrequestId: ${all.id}\nworkId: ${w.id}\nkind: namedraft\n---\n${formDraft(3)}`, at);
+  assert.deepEqual(draftPages((await newest()).body), [3]);
+  // 残っている下書きを写すときは、2回押しても増えない。ストーリーの画面（ページなし）でも入る
+  await clear();
+  const first = await sendDraftToInbox(formDraft(2), { ...at, page: null }, { reuse: true });
+  const again = await sendDraftToInbox(formDraft(2), { ...at, page: null }, { reuse: true });
+  assert.deepEqual([first.already, again.already, (await listInbox()).length, first.where], [false, true, 1, '架空の作品D 第1話 2ページ']);
+  await clear();
+  await trashWork(w.id);
+  await trashWork(w2.id);
+});
+
+await t('振り分け窓口（0.65.3）：種類がちがっていても中身が下書きなら下書き。ふつうの文は今までどおり登録できる', async () => {
+  const w = await createWork('架空の作品F');
+  const ep = await createEpisode(w.id, { title: '', pageCount: 3 });
+  const head = (kind: string) => `---\nschemaVersion: 1\nworkId: ${w.id}\nepisodeId: ${ep.id}\npage: 2\n${kind ? `kind: ${kind}\n` : ''}sourceAI: ChatGPT\n---\n`;
+  for (const kind of ['', 'story', 'textname', 'imagename', 'テキストネーム', '画像ネーム', 'ストーリー', 'namedraft']) {
+    const [x] = await ingest(head(kind) + formDraft(2));
+    assert.deepEqual([x.kind, x.problems, x.episodeId], ['namedraft', [], ep.id], kind || '種類なし');
+    await assert.rejects(() => fileInboxItem(x.id), /下書き/);
+  }
+  const [wrapped] = await ingest(JSON.stringify({ workId: w.id, episodeId: ep.id, page: 2, kind: 'textname', content: JSON.parse(formDraft(2)) }));
+  assert.deepEqual([wrapped.kind, wrapped.problems], ['namedraft', []]);
+  // 手でちがう種類を選んでも下書きのまま
+  const [bare] = await ingest(formDraft(1));
+  for (const kind of ['textname', 'imagename', 'story', null] as const) {
+    const r = await setInboxTarget(bare.id, { workId: w.id, episodeId: ep.id, page: 2, kind });
+    assert.deepEqual([r.kind, r.problems], ['namedraft', []], String(kind));
+  }
+  // 前の版で「テキストネーム」として届いていたもの：下書きとして見せ、保存したデータは変えない
+  const d = await db();
+  const old = { ...bare, id: 'inbox_old_tn', raw: head('textname') + formDraft(2), body: formDraft(2), declared: { workId: w.id, episodeId: ep.id, page: '2', kind: 'textname' }, workId: w.id, episodeId: ep.id, page: 2, kind: 'textname' as const, how: 'id' as const, problems: [] };
+  await d.put('sources', old);
+  const before = JSON.stringify(await d.get('sources', old.id));
+  const shown = (await listInbox()).find((x) => x.id === old.id)!;
+  assert.deepEqual([shown.kind, shown.problems, shown.episodeId], ['namedraft', [], ep.id]);
+  assert.equal(JSON.stringify(await d.get('sources', old.id)), before);
+  await fileAllReady();
+  await assert.rejects(() => fileInboxItem(old.id), /下書き/);
+  assert.equal((await listProposals(ep.id)).length, 0, '下書きは1件も案にならない');
+  // ふつうの文
+  for (const kind of ['story', 'textname', 'imagename'] as const) {
+    const [x] = await ingest(head(kind) + PLAIN[kind]);
+    assert.deepEqual([x.kind, x.body], [kind, PLAIN[kind]]);
+    await fileInboxItem(x.id);
+  }
+  assert.deepEqual((await listProposals(ep.id)).map((p) => p.kind).sort(), ['imagename', 'story', 'textname']);
+  for (const x of await listInbox()) await trashInboxItem(x.id);
+  await trashWork(w.id);
+});
+
+await t('正式版（0.65.3）：どの入り口からも下書きは正式版にならない。もう入っているものは変えない', async () => {
+  const w = await createWork('架空の作品G');
+  const ep = await createEpisode(w.id, { title: '', pageCount: 3 });
+  for (const [kind, page] of [['story', null], ['textname', 1], ['imagename', 1]] as const) {
+    await assert.rejects(() => addProposal(ep.id, { kind, page, ai: 'ChatGPT', content: formDraft(1) }), /下書き/);
+    const p = await addProposal(ep.id, { kind, page, ai: 'ChatGPT', content: PLAIN[kind] });
+    await setProposalStatus(p.id, 'adopted');
+    assert.equal((await getOfficial(ep.id, kind, page)).current?.content, PLAIN[kind]);
+  }
+  const good = (await getOfficial(ep.id, 'textname', 1)).current!;
+  const same = async (what: string) => assert.equal((await getOfficial(ep.id, 'textname', 1)).current?.id, good.id, what);
+  await assert.rejects(() => saveOfficialEdit(ep.id, 'textname', 1, `前の文\n${formDraft(1)}`, good.id), /下書き/);
+  await assert.rejects(() => saveMerged(ep.id, 'textname', 1, formDraft(1), { baseManuscriptId: good.id, baseProposalId: null, mergedFrom: [] }), /下書き/);
+  await same('手直し・まとめ直し');
+  // 前の版で登録してしまった案と、下書きになってしまった正式版
+  const d = await db();
+  const cand = (await listProposals(ep.id)).find((p) => p.kind === 'textname')!;
+  await d.put('candidates', { ...cand, id: 'prop_bad', content: formDraft(1), status: 'considering', adoptedAt: undefined });
+  await assert.rejects(() => setProposalStatus('prop_bad', 'adopted'), /下書き/);
+  assert.equal((await listProposals(ep.id)).find((p) => p.id === cand.id)?.status, 'adopted', '前の採用はそのまま');
+  await d.put('manuscripts', { ...good, id: 'ms_bad', no: 2, content: formDraft(1), sourceProposalId: 'prop_bad' });
+  await assert.rejects(() => restoreVersion('ms_bad'), /下書き/);
+  await same('案の採用・前の版に戻す');
+  const cur = (await getEpisode(ep.id))!;
+  await d.put('episodes', { ...cur, official: { ...cur.official, 'textname|1': 'ms_bad' } });
+  assert.equal((await saveOfficialEdit(ep.id, 'textname', 1, formDraft(1), 'ms_bad')).id, 'ms_bad', '開いただけでは変わらない');
+  await ensureOfficialFromAdopted();
+  assert.equal((await getOfficial(ep.id, 'textname', 1)).current?.id, 'ms_bad', '自動では変えない');
+  assert.equal((await restoreVersion(good.id)).content, PLAIN.textname);
+  // 採用の印だけがある下書きから、起動時に正式版を作らない
+  await d.put('candidates', { ...cand, id: 'prop_bad3', page: 3, content: formDraft(3), status: 'adopted' });
+  await ensureOfficialFromAdopted();
+  assert.equal((await getOfficial(ep.id, 'textname', 3)).current, null);
   await trashWork(w.id);
 });
 

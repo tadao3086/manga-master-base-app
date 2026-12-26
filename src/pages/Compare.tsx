@@ -5,6 +5,7 @@ import { KIND_LABEL, PSTATUS_LABEL, type Manuscript, type MergedFrom, type Propo
 import { Modal, toast } from '../components/ui';
 import { aiShort } from '../components/slot';
 import { paragraphs } from '../lib/text';
+import { isDraftText } from '../lib/nameDraft';
 
 export interface Source {
   key: string; // 'official' か 案のID
@@ -14,11 +15,12 @@ export interface Source {
   msId?: string; // 正式版のときは版のID
 }
 
+/** 比べる・まとめ直すで使える文。コマ割りの下書き（JSON）は正式版にしないので、ここには出さない */
 export function makeSources(current: Manuscript | null, proposals: Proposal[]): Source[] {
   const out: Source[] = [];
-  if (current) out.push({ key: 'official', label: `正式版（第${current.no}版）`, text: current.content, proposal: null, msId: current.id });
+  if (current && !isDraftText(current.content)) out.push({ key: 'official', label: `正式版（第${current.no}版）`, text: current.content, proposal: null, msId: current.id });
   for (const p of proposals)
-    if (p.content.trim()) out.push({ key: p.id, label: `${p.ai}の案（${PSTATUS_LABEL[p.status]}・${p.createdAt.slice(5, 10).replace('-', '/')}）`, text: p.content, proposal: p });
+    if (p.content.trim() && !isDraftText(p.content)) out.push({ key: p.id, label: `${p.ai}の案（${PSTATUS_LABEL[p.status]}・${p.createdAt.slice(5, 10).replace('-', '/')}）`, text: p.content, proposal: p });
   return out;
 }
 
@@ -140,6 +142,7 @@ export function MergeEditor({
   published,
   onClose,
   onSaved,
+  onDraft,
 }: {
   episodeId: string;
   kind: ProposalKind;
@@ -149,6 +152,8 @@ export function MergeEditor({
   published: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** 書いた文がコマ割りの下書きだったとき：正式版にせず、振り分け窓口へ */
+  onDraft: (text: string, ai: string) => Promise<boolean>;
 }) {
   const [text, setText] = useState(start.text);
   const [used, setUsed] = useState<MergedFrom[]>(start.used);
@@ -230,6 +235,10 @@ export function MergeEditor({
           onClick={async () => {
             setBusy(true);
             try {
+              if (isDraftText(text)) {
+                await onDraft(text, usedAis[0] ?? '');
+                return;
+              }
               const ms = await saveMerged(episodeId, kind, page, text, {
                 baseManuscriptId: start.base?.msId ?? null,
                 baseProposalId: start.base?.proposal?.id ?? null,

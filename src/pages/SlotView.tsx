@@ -13,6 +13,9 @@ import { createRequest } from '../db/requests';
 import { ComaWariCard } from '../components/ComaWari';
 import { hasTextname } from '../components/NextStep';
 import { EnshutsuSheet } from '../components/EnshutsuSheet';
+import { DraftNotice, type DraftNoticeInfo } from '../components/DraftNotice';
+import { isDraftReply, sendDraftToInbox } from '../db/inbox';
+import { isDraftText } from '../lib/nameDraft';
 import { insertEnshutsu, panelAt, type PanelSpot } from '../lib/enshutsu';
 
 /** ページの中の切り替え：テキストネーム／画像ネーム／完成原稿 */
@@ -51,6 +54,7 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
   const [unadopt, setUnadopt] = useState<{ p: Proposal; s: ProposalStatus } | null>(null);
   const [comparing, setComparing] = useState(false);
   const [merging, setMerging] = useState<MergeStart | null>(null);
+  const [notice, setNotice] = useState<DraftNoticeInfo | null>(null);
   // テキストネームを採用した直後は、「次は コマ割り」のカードまで画面を動かす
   const [adopted, setAdopted] = useState(false);
   useEffect(() => {
@@ -95,8 +99,22 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
   const current = data.official?.current ?? null;
   const sources = makeSources(current, sorted);
 
+  // コマ割りの下書きは案・正式版にせず、振り分け窓口に入れて知らせる。貼ったもの以外（reuse）は、同じものを増やさない
+  const toInbox = async (text: string, ai: string, opts: { reuse?: boolean; kept?: boolean } = {}): Promise<boolean> => {
+    try {
+      const r = await sendDraftToInbox(text, { workId: ep.workId, episodeId: ep.id, page }, { ai, reuse: opts.reuse });
+      setNotice({ ...r, here: where, kept: opts.kept });
+      window.dispatchEvent(new Event('mmb-inbox-changed'));
+      return true;
+    } catch (e) {
+      toast(String((e as Error).message), 'error');
+      return false;
+    }
+  };
+
   const change = async (p: Proposal, s: ProposalStatus, confirmed = false) => {
     if (p.status === 'adopted' && s !== 'adopted' && !confirmed) return setUnadopt({ p, s });
+    if (s === 'adopted' && isDraftText(p.content)) return void (await toInbox(p.content, p.ai, { reuse: true }));
     try {
       await setProposalStatus(p.id, s);
       if (s === 'adopted' && kind === 'textname') setAdopted(true);
@@ -131,7 +149,7 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
         )}
       </div>
 
-      {data.official && <OfficialCard view={data.official} episodeId={ep.id} kind={kind} page={page} proposals={data.all} onChanged={reload} onOpenImage={setBig} />}
+      {data.official && <OfficialCard view={data.official} episodeId={ep.id} kind={kind} page={page} proposals={data.all} onChanged={reload} onOpenImage={setBig} onDraft={(text, ai) => toInbox(text, ai, { reuse: true })} />}
 
       {page !== null && (kind === 'textname' || kind === 'imagename') && hasTextname(ep, page) && (
         <ComaWariCard ep={ep} page={page} hasImage={data.all.some((p) => p.kind === 'imagename' && p.page === page && p.status !== 'rejected')} />
@@ -160,7 +178,7 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
           <button className="btn" onClick={() => setComparing(true)}>
             ⇄ 比べる・部分採用
           </button>
-          <button className="btn" onClick={() => setMerging({ text: current?.content ?? '', base: sources.find((s) => s.key === 'official') ?? null, used: [] })}>
+          <button className="btn" onClick={() => setMerging({ text: sources.find((s) => s.key === 'official')?.text ?? '', base: sources.find((s) => s.key === 'official') ?? null, used: [] })}>
             ✂ まとめ直す
           </button>
         </div>
@@ -210,10 +228,17 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
           where={where}
           onClose={() => setAdding(false)}
           onAdd={async (input) => {
+            if (kind !== 'finalart' && isDraftReply(input.content)) {
+              const kept = !!input.image || !!input.memo.trim();
+              if (!(await toInbox(input.content, input.ai, { kept }))) return false;
+              if (!kept) setAdding(false);
+              return true;
+            }
             await addProposal(ep.id, { ...input, kind, page });
             setAdding(false);
             toast('案を追加しました（検討中）');
             reload();
+            return false;
           }}
         />
       )}
@@ -229,8 +254,10 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
           published={!!ep.published}
           onClose={() => setMerging(null)}
           onSaved={() => (setMerging(null), reload())}
+          onDraft={(text, ai) => toInbox(text, ai, { reuse: true })}
         />
       )}
+      {notice && <DraftNotice info={notice} onClose={() => setNotice(null)} />}
       {unadopt && (
         <Confirm
           title="採用をやめますか？"
@@ -396,7 +423,8 @@ function AddProposal({
   kind: ProposalKind;
   where: string;
   onClose: () => void;
-  onAdd: (input: { ai: string; content: string; image?: Blob; memo: string }) => Promise<void>;
+  /** 本文を振り分け窓口へ回したときは true（画像・メモは欄に残す） */
+  onAdd: (input: { ai: string; content: string; image?: Blob; memo: string }) => Promise<boolean>;
 }) {
   const [ai, setAi] = useState<string>('');
   const [other, setOther] = useState('');
@@ -459,7 +487,7 @@ function AddProposal({
             if (!aiName) return setErr('どのAIの案か選んでください。');
             setBusy(true);
             try {
-              await onAdd({ ai: aiName, content, image, memo });
+              if (await onAdd({ ai: aiName, content, image, memo })) setContent('');
             } catch (e) {
               setErr(String((e as Error).message));
             } finally {
@@ -493,6 +521,7 @@ function OfficialCard({
   proposals,
   onChanged,
   onOpenImage,
+  onDraft,
 }: {
   view: OfficialView;
   episodeId: string;
@@ -501,12 +530,14 @@ function OfficialCard({
   proposals: Proposal[];
   onChanged: () => void;
   onOpenImage: (p: Proposal) => void;
+  /** コマ割りの下書きを振り分け窓口へ。入れられたら true */
+  onDraft: (text: string, ai: string) => Promise<boolean>;
 }) {
   const cur = view.current;
   // 次の一歩の「自由に入力する」から来たときは、すぐ書ける状態で開く
   const [editing, setEditing] = useState(() => takeWriteNow(episodeId, kind, page));
   const [text, setText] = useState(cur?.content ?? '');
-  const [state, setState] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved');
+  const [state, setState] = useState<'saved' | 'dirty' | 'saving' | 'error' | 'draft'>('saved');
   const [history, setHistory] = useState(false);
   const [open, setOpen] = useState(false);
   const timer = useRef<number>();
@@ -532,8 +563,11 @@ function OfficialCard({
   const src = cur?.sourceProposalId ? proposals.find((p) => p.id === cur.sourceProposalId) : undefined;
   const changedSincePublish = view.isPublished && view.publishedVersion && cur && view.publishedVersion.id !== cur.id;
 
+  // 書いた文がコマ割りの下書き（JSON）なら、正式版には保存しない（もとから下書きだった版を、そのまま開いただけのときは除く）
+  const blocked = () => isDraftText(latest.current) && latest.current !== cur?.content;
   const save = async () => {
     window.clearTimeout(timer.current);
+    if (blocked()) return setState('draft');
     setState('saving');
     try {
       const ms = await saveOfficialEdit(episodeId, kind, page, latest.current, base.current);
@@ -551,6 +585,18 @@ function OfficialCard({
     return () => document.removeEventListener('visibilitychange', onHide);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, state]);
+
+  const finish = async () => {
+    if (blocked()) {
+      window.clearTimeout(timer.current);
+      if (!(await onDraft(latest.current, ''))) return;
+      setState('saved');
+    } else if (state === 'dirty') await save();
+    setEditing(false);
+    onChanged();
+  };
+  const broken = !!cur && isDraftText(cur.content);
+  const hasGood = view.versions.some((m) => m.id !== cur?.id && !isDraftText(m.content));
 
   const long = (cur?.content.length ?? 0) > 200 || (cur?.content.split('\n').length ?? 0) > 8;
   return (
@@ -575,6 +621,17 @@ function OfficialCard({
       )}
       {cur && !editing && (
         <>
+          {broken && (
+            <div className="draft-official" role="note" aria-label="正式版がコマ割りの下書きになっています">
+              <p className="warn-text small">
+                ⚠ この正式版は、{KIND_LABEL[kind]}ではなくコマ割りの下書き（JSON）になっています。
+                {hasGood ? '下の「版の履歴」から、前の版に戻せます。' : '戻せる前の版はありません。正しい文を案として入れ直してください。'}
+              </p>
+              <button className="btn small" onClick={() => onDraft(cur.content, cur.sourceAi ?? '')}>
+                この下書きを振り分け窓口に写す
+              </button>
+            </div>
+          )}
           <p className="muted small">
             元：{cur.sourceAi ?? '自分'}{cur.sourceProposalId && !src ? '（元の案は削除済み）' : ''} ・ {REASON_LABEL[cur.reason]}
             {cur.restoredFromNo ? `（第${cur.restoredFromNo}版から）` : ''} ・ {fmtDate(cur.updatedAt)}
@@ -652,17 +709,21 @@ function OfficialCard({
             }}
             onBlur={() => state === 'dirty' && save()}
           />
+          {state === 'draft' && (
+            <div className="draft-official" role="note" aria-label="コマ割りの下書きは保存しません">
+              <p className="warn-text small">⚠ これはコマ割りの下書きなので、正式版には保存していません。</p>
+              <button className="btn small" onClick={finish}>
+                振り分け窓口に入れる
+              </button>
+            </div>
+          )}
           <div className="save-line">
-            <span className={state === 'error' ? 'error' : state === 'saved' ? 'ok-text' : 'muted'}>
-              {state === 'saved' ? '✓ 保存済み' : state === 'saving' ? '保存中…' : state === 'dirty' ? '入力中…' : '保存できませんでした'}
+            <span className={state === 'error' || state === 'draft' ? 'error' : state === 'saved' ? 'ok-text' : 'muted'}>
+              {state === 'saved' ? '✓ 保存済み' : state === 'saving' ? '保存中…' : state === 'dirty' ? '入力中…' : state === 'draft' ? '保存していません' : '保存できませんでした'}
             </span>
             <button
               className="btn small primary"
-              onClick={async () => {
-                if (state === 'dirty') await save();
-                setEditing(false);
-                onChanged();
-              }}
+              onClick={finish}
             >
               完了
             </button>

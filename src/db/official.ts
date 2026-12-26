@@ -5,8 +5,12 @@
 // ・前の版に戻すときは、その中身を写した新しい版を足す（履歴は消えない）
 // ・公開済みにすると、その時点の版は固定。公開後の手直しは「改稿」として新しい版になる
 import type { IDBPTransaction } from 'idb';
+import { isDraftText } from '../lib/nameDraft';
 import { db, newId, now } from './db';
 import { hasTextVersions, type Episode, type Manuscript, type ManuscriptReason, type MergedFrom, type Proposal, type ProposalKind } from './types';
+
+/** コマ割りの下書き（JSON）は、どの入り口からも正式版にしない（0.65.3） */
+export const DRAFT_NOT_OFFICIAL = 'これはコマ割りの下書き（JSON）なので、正式版にはできません。振り分け窓口に入れて使ってください。';
 
 export const slot = (kind: ProposalKind, page: number | null) => `${kind}|${page ?? 'story'}`;
 const MERGE_MS = 30 * 60 * 1000;
@@ -96,6 +100,7 @@ export async function saveOfficialEdit(
     await tx.done;
     return cur;
   }
+  if (isDraftText(content)) throw new Error(DRAFT_NOT_OFFICIAL);
   // 書き始めたあとに、別の画面で正式版が変わっていた：上書きでまとめず、新しい版として残す（両方とも履歴に残る）
   if (baseId !== undefined && (cur?.id ?? null) !== baseId) {
     const reason: ManuscriptReason = ep.published ? 'revise' : 'edit';
@@ -138,6 +143,7 @@ export async function saveMerged(
   opts: { baseManuscriptId: string | null; baseProposalId: string | null; mergedFrom: MergedFrom[] },
 ): Promise<Manuscript & { conflict?: boolean }> {
   if (!content.trim()) throw new Error('本文が空です。');
+  if (isDraftText(content)) throw new Error(DRAFT_NOT_OFFICIAL);
   const d = await db();
   const tx = d.transaction(['episodes', 'manuscripts', 'candidates'], 'readwrite');
   const ep = (await tx.objectStore('episodes').get(episodeId)) as Episode | undefined;
@@ -205,6 +211,7 @@ export async function restoreVersion(manuscriptId: string): Promise<Manuscript> 
   const tx = d.transaction(['episodes', 'manuscripts', 'candidates'], 'readwrite');
   const old = (await tx.objectStore('manuscripts').get(manuscriptId)) as Manuscript | undefined;
   if (!old) throw new Error('版が見つかりません。');
+  if (isDraftText(old.content)) throw new Error(DRAFT_NOT_OFFICIAL);
   const ep = (await tx.objectStore('episodes').get(old.episodeId)) as Episode | undefined;
   if (!ep) throw new Error('話が見つかりません。');
   const reason: ManuscriptReason = 'restore';
@@ -261,7 +268,7 @@ export async function ensureOfficialFromAdopted(): Promise<number> {
   let made = 0;
   for (const p of adopted) {
     const ep = (await tx.objectStore('episodes').get(p.episodeId)) as Episode | undefined;
-    if (!ep || ep.official?.[slot(p.kind, p.page)]) continue;
+    if (!ep || ep.official?.[slot(p.kind, p.page)] || isDraftText(p.content)) continue;
     await addVersionInTx(tx, ep, p.kind, p.page, p.content, 'adopt', { proposalId: p.id, ai: p.ai }, { createdAt: p.adoptedAt ?? p.updatedAt });
     made++;
   }
