@@ -316,11 +316,13 @@ select,
 }
 .kv {
   display: grid;
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  /* 左の項目名が長くても、右の値の列がつぶれないようにする */
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
   gap: 6px 12px;
   margin: 0 0 8px;
 }
 .kv dt {
+  overflow-wrap: anywhere;
   color: var(--sub);
   font-size: 14px;
 }
