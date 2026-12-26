@@ -6,7 +6,7 @@ import { buildBundle } from './bundle';
 import { CHECK_INSTRUCTION } from './check';
 import { nameCheckPrefill } from './nameCheck';
 import { checkKindLabel, isCheckKind } from '../lib/nameCheck';
-import { KIND_LABEL, type Episode, type InboxItem, type Manuscript, type ProductionRequest, type Proposal, type ProposalKind, type RequestPurpose, type TrashItem, type Work } from './types';
+import { KIND_LABEL, NAMEDRAFT_SHORT, type Episode, type InboxItem, type Manuscript, type ProductionRequest, type Proposal, type ProposalKind, type RequestPurpose, type TrashItem, type Work } from './types';
 
 const DEFAULT_INSTRUCTION: Record<RequestPurpose, (ep: number | null, page: number | null) => string> = {
   story: (ep) => `第${ep}話のストーリー（あらすじと場面の流れ）を考えてください。`,
@@ -17,7 +17,10 @@ const DEFAULT_INSTRUCTION: Record<RequestPurpose, (ep: number | null, page: numb
   namecheck: (ep) => `第${ep}話の全ページの正式版テキストネームを、漫画として整合性チェックしてください。直す所だけを、下の形で指摘してください。`,
   imagecheck: (ep) => `第${ep}話の画像ネーム（添えた画像）を、テキストネームと画像ネームのプロンプトと見比べて、漫画として整合性チェックしてください。直す所だけを、下の形で指摘してください。`,
   artcheck: (ep) => `第${ep}話の完成原稿（添えた画像）を、テキストネームと画像ネームのプロンプトと見比べて、漫画として整合性チェックしてください。直す所だけを、下の形で指摘してください。`,
-  namedraft: (ep) => `第${ep}話の全ページの正式版テキストネームから、MANGA BLOCKINGで読み込める画像ネームの下書き（設計メモ）を作ってください。`,
+  namedraft: (ep, page) =>
+    page
+      ? `第${ep}話 ${page}ページの正式版テキストネームから、MANGA BLOCKINGで読み込めるコマ割りの下書き（設計メモ）を、${page}ページ目だけ作ってください。`
+      : `第${ep}話の、正式版テキストネームがあるページ全部の、MANGA BLOCKINGで読み込めるコマ割りの下書き（設計メモ）を作ってください。`,
 };
 
 export async function listRequests(): Promise<ProductionRequest[]> {
@@ -55,7 +58,9 @@ async function checkTarget(i: { workId: string; episodeId?: string | null; page?
     throw new Error('この話には、正式版のテキストネームも画像ネームもまだありません。採用してから頼んでください。');
   if (needPage && !i.page) throw new Error('どのページの依頼か選んでください。');
   if (i.page && ep && (i.page < 1 || i.page > ep.pageCount)) throw new Error(`ページは1〜${ep.pageCount}で選んでください。`);
-  return { ep, page: needPage || (i.purpose === 'free' && ep) ? (i.page ?? null) : null };
+  if (i.purpose === 'namedraft' && i.page && ep && !ep.official?.[`textname|${i.page}`])
+    throw new Error(`${i.page}ページは、正式版のテキストネームがまだありません。テキストネームを採用してから、コマ割りを頼んでください。`);
+  return { ep, page: needPage || i.purpose === 'namedraft' || (i.purpose === 'free' && ep) ? (i.page ?? null) : null };
 }
 
 export async function createRequest(i: NewRequest): Promise<ProductionRequest> {
@@ -148,7 +153,7 @@ export function refVersionsOf(data: HandoffData, sections: Record<string, boolea
 }
 
 export function requestTitle(r: ProductionRequest, work?: Work, ep?: Episode | null): string {
-  const kind = r.purpose === 'free' ? 'そのほか' : r.purpose === 'check' ? '整合性の確認' : r.purpose === 'namedraft' ? '画像ネームの下書き' : isCheckKind(r.purpose) ? checkKindLabel(r.purpose) : KIND_LABEL[r.purpose];
+  const kind = r.purpose === 'free' ? 'そのほか' : r.purpose === 'check' ? '整合性の確認' : r.purpose === 'namedraft' ? NAMEDRAFT_SHORT : isCheckKind(r.purpose) ? checkKindLabel(r.purpose) : KIND_LABEL[r.purpose];
   return [work?.title ?? '作品？', ep ? `第${ep.number}話` : '', r.page ? `${r.page}p` : '', kind].filter(Boolean).join(' / ');
 }
 

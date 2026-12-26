@@ -973,6 +973,12 @@ select.input { appearance: auto; background: #fff; }
 .next-line { margin: 0; font-weight: 800; font-size: 16px; }
 .next-line.small-line { font-size: 14px; }
 .next-hint { margin: 0; }
+/* コマ割り（MANGA BLOCKING）への入り口（0.65.0〜） */
+.coma-ready { display: grid; gap: 6px; justify-items: start; padding: 8px 10px; border-radius: 10px; background: #fff6d6; }
+.coma-ready p { margin: 0; line-height: 1.6; }
+.coma-btn { grid-column: 2; justify-self: stretch; }
+.coma-btn.on { background: #fff6d6; font-weight: 800; }
+.coma-all { margin-bottom: 8px; }
 .next-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .next-btns.one { grid-template-columns: minmax(0, 1fr); }
 .step-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; min-width: 0; width: 100%; }

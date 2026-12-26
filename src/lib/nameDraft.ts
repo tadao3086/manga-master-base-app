@@ -18,7 +18,7 @@ import { pageNotes } from './nametool/notes';
 import { PART_KINDS } from './nametool/partModel';
 import { POSES } from './nametool/poses';
 import { newId } from './nametool/ids';
-import type { BodyType, BubbleShape, FigureView, PanelBg, PartKind, ProjectDoc, SfxStyle, Vec, Voice } from './nametool/types';
+import type { BodyType, BubbleShape, FigureView, MmbOrigin, PanelBg, PartKind, ProjectDoc, SfxStyle, Vec, Voice } from './nametool/types';
 
 export const DRAFT_FORMAT = 'mmb-name-draft';
 
@@ -192,8 +192,42 @@ function safeParse(s: string, problems: string[]): unknown {
   }
 }
 
-/** 設計メモ → MANGA BLOCKINGの作品ファイル。name は作品一覧に出る名前（例：テスト 第1話） */
-export function draftToNameToolFile(raw: unknown, name: string): ConvertResult {
+/** 設計メモに入っているページ番号（小さい順）。読めない下書きは null */
+export function draftPages(body: string): number[] | null {
+  const d = safeParse(body, []) as { pages?: { page?: unknown }[] } | null;
+  if (!Array.isArray(d?.pages)) return null;
+  const nos = d.pages.map((p) => p?.page).filter((n): n is number => Number.isInteger(n) && (n as number) > 0);
+  return nos.length ? nos.sort((a, b) => a - b) : null;
+}
+
+/**
+ * 「3ページ目だけ」と頼んだ返事を、そのページだけの設計メモにそろえる。
+ * 1ページだけなら番号を頼んだページに直し（AIが page:1 と書きがちなため）、ほかのページもあれば頼んだページだけを残す
+ */
+export function draftForPage(body: string, page: number): { body: string; problem?: string } {
+  const d = safeParse(body, []) as { pages?: { page?: unknown }[] } | null;
+  if (!Array.isArray(d?.pages) || d.pages.length === 0) return { body }; // 形の間違いは checkDraft が知らせる
+  if (d.pages.length === 1) {
+    if (d.pages[0]?.page === page || !d.pages[0]) return { body };
+    return { body: JSON.stringify({ ...d, pages: [{ ...d.pages[0], page }] }, null, 2) };
+  }
+  const mine = d.pages.filter((p) => p?.page === page);
+  if (mine.length !== 1) return { body, problem: `${page}ページ目の設計が${mine.length ? '2回以上あります' : 'ありません'}（${page}ページ目だけの下書きを頼みました）。` };
+  return { body: JSON.stringify({ ...d, pages: mine }, null, 2) };
+}
+
+/** 送る・保存するときの名前。話の全ページそろっていなければ、どのページか分かるようにする（例：テスト 第1話 P3） */
+export function draftTitle(name: string, pages: number[], pageCount: number): string {
+  if (!pages.length || pages.length >= pageCount) return name;
+  return `${name} ${pages.length <= 4 ? pages.map((n) => `P${n}`).join('・') : `P${pages[0]}ほか${pages.length}ページ`}`;
+}
+
+/**
+ * 設計メモ → MANGA BLOCKINGの作品ファイル。name は作品一覧に出る名前（例：テスト 第1話）。
+ * ページ番号は詰めずに page.no へ入れ、origin（どの話か）を付ける。MANGA BLOCKING 1.35.0（配布版 1.42.0）からは、
+ * これを見て同じ話の作品に足す。前の版では、今までどおり別の作品として開ける
+ */
+export function draftToNameToolFile(raw: unknown, name: string, origin?: MmbOrigin): ConvertResult {
   const { draft, problems } = checkDraft(raw);
   if (problems.length) throw new DraftError(problems);
   const warnings: string[] = [];
@@ -211,6 +245,7 @@ export function draftToNameToolFile(raw: unknown, name: string): ConvertResult {
     figures: {},
     bubbles: {},
     parts: {},
+    ...(origin?.episodeId ? { mmb: { workId: origin.workId, workTitle: origin.workTitle, episodeId: origin.episodeId, episodeNumber: origin.episodeNumber } } : {}),
   };
   const charId = new Map<string, string>();
   for (const c of draft.characters) {
@@ -220,10 +255,10 @@ export function draftToNameToolFile(raw: unknown, name: string): ConvertResult {
   }
   const aspect = draft.aspect ?? '9:16';
   const pages = [...draft.pages].sort((a, b) => a.page - b.page);
-  pages.forEach((pg, i) => {
-    if (pg.page !== i + 1) warnings.push(`${i + 1}ページ目の設計がないので、${pg.page}ページ目を${i + 1}ページ目として並べました。`);
+  pages.forEach((pg) => {
     const pageId = addPage(doc, aspect, 't1');
     const page = doc.pages[pageId];
+    page.no = pg.page;
     for (const id of [...page.panelIds]) delete doc.panels[id];
     page.panelIds = [];
     const W = page.width, H = page.height;
@@ -390,11 +425,13 @@ export function shortTail(b: { x: number; y: number; w: number; h: number }, tar
 }
 
 /** 設計メモの書き方（Claude への説明に使う。使えるポーズ・向き・パーツ・吹き出し・カメラの一覧つき） */
-export function draftGuide(): string {
+export function draftGuide(page: number | null = null): string {
   return [
     '## 画像ネームの設計メモの書き方（MANGA BLOCKINGで読み込めるファイルに変換されます）',
-    '- 1つの設計メモ＝1話。JSON で、全ページ分を1つにまとめる。',
-    `- 形：{"format":"${DRAFT_FORMAT}","version":1,"aspect":"9:16","characters":[{"id":"A","name":"キャラの名前","look":"見た目の目印"}],"pages":[{"page":1,"rows":[{"height":1.2,"panels":[{…コマ…}]}]}]}`,
+    page
+      ? `- 今回は${page}ページ目だけ。JSON の pages には${page}ページ目の1つだけを入れ、page は ${page} にする（1 から数え直さない）。ほかのページは入れない。`
+      : '- 1つの設計メモに、作るページを全部まとめる。JSON で書く。',
+    `- 形：{"format":"${DRAFT_FORMAT}","version":1,"aspect":"9:16","characters":[{"id":"A","name":"キャラの名前","look":"見た目の目印"}],"pages":[{"page":${page ?? 1},"rows":[{"height":1.2,"panels":[{…コマ…}]}]}]}`,
     '- rows は上の段から順に。height は段の高さの比。panels は読む順（右から左）に並べ、width は幅の比。',
     '- コマ：{"note":"何を描くコマか","camera":"high など（任意）","bg":"speed（任意）","frame":"none（任意）","overflow":true（任意）,"figures":[…],"parts":[…],"bubbles":[…],"sfx":[…]}',
     `  - bg：コマの背景（任意）。${PANEL_BGS.map((b) => `${b.id}（${b.name}）`).join('、')}。frame:"none" は枠なしのコマ、overflow:true はぶち抜き（人物が枠からはみ出す）。`,
@@ -417,6 +454,7 @@ export function draftGuide(): string {
     `  - style（任意）：${SFX_STYLES.map((st) => `${st.id}（${st.name}）`).join('、')}`,
     `- 吹き出しの shape：ellipse（楕円）、round（角丸）、jagged（ギザギザ・叫び）、rect（ナレーション）、cloud（雲・心の声）、dotted（点線・小声）、wavy（波線・動揺）、flash、uni、double（二重線・反響や機械の声）、electric（稲妻・電話や通信）`,
     `- camera：${CAMERAS.map((c) => `${c.id}（${c.name}）`).join('、')}（絵は変わらず、補助情報シートに書かれる）`,
+    '- note では、キャラの記号（A・B…）ではなく名前を書く（MANGA BLOCKINGで話の作品に足すときに、記号が変わることがあるため）。',
     '- 俯瞰・あおりなどの構図は人型で無理に表さず、camera と note で伝える。',
     '- テキストネームの「演出：」の行は、ここにある項目（shot・camera・bg・frame・overflow・body・吹き出しの shape と voice）に当てはめる。当てはまらない言葉（例：スローモーション）は note に書く。「擬音：」の行は sfx にする（言葉は word に。（S1）などの番号は入れない）。',
   ].join('\n');

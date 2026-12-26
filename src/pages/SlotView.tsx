@@ -10,6 +10,8 @@ import { diffLines, getOfficial, isPartial, restoreVersion, saveOfficialEdit, ty
 import { CompareModal, MergeEditor, makeSources, type MergeStart } from './Compare';
 import { REASON_LABEL, type Manuscript } from '../db/types';
 import { createRequest } from '../db/requests';
+import { ComaWariCard } from '../components/ComaWari';
+import { hasTextname } from '../components/NextStep';
 import { EnshutsuSheet } from '../components/EnshutsuSheet';
 import { insertEnshutsu, panelAt, type PanelSpot } from '../lib/enshutsu';
 
@@ -49,6 +51,14 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
   const [unadopt, setUnadopt] = useState<{ p: Proposal; s: ProposalStatus } | null>(null);
   const [comparing, setComparing] = useState(false);
   const [merging, setMerging] = useState<MergeStart | null>(null);
+  // テキストネームを採用した直後は、「次は コマ割り」のカードまで画面を動かす
+  const [adopted, setAdopted] = useState(false);
+  useEffect(() => {
+    if (!adopted || !data) return;
+    setAdopted(false);
+    requestAnimationFrame(() => document.getElementById('coma-wari')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
   // 振り分け窓口から登録して開いたときは、いま入った案（いちばん新しい案）まで画面を動かす
   useEffect(() => {
     if (!data || !data.mine.length) return;
@@ -89,7 +99,8 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
     if (p.status === 'adopted' && s !== 'adopted' && !confirmed) return setUnadopt({ p, s });
     try {
       await setProposalStatus(p.id, s);
-      toast(s === 'adopted' ? `${aiShort(p.ai)}の案を採用しました` : `${PSTATUS_LABEL[s]}にしました`);
+      if (s === 'adopted' && kind === 'textname') setAdopted(true);
+      toast(s === 'adopted' ? `${aiShort(p.ai)}の案を採用しました${kind === 'textname' ? '。このページは、もうコマ割りに進めます' : ''}` : `${PSTATUS_LABEL[s]}にしました`);
       reload();
     } catch (e) {
       toast(String((e as Error).message), 'error');
@@ -121,6 +132,10 @@ export default function SlotView({ episodeId, kind, page }: { episodeId: string;
       </div>
 
       {data.official && <OfficialCard view={data.official} episodeId={ep.id} kind={kind} page={page} proposals={data.all} onChanged={reload} onOpenImage={setBig} />}
+
+      {page !== null && (kind === 'textname' || kind === 'imagename') && hasTextname(ep, page) && (
+        <ComaWariCard ep={ep} page={page} hasImage={data.all.some((p) => p.kind === 'imagename' && p.page === page && p.status !== 'rejected')} />
+      )}
 
       {kind !== 'finalart' && <button
         className="btn wide"

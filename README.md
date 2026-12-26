@@ -114,7 +114,7 @@ AI（ChatGPT・Claude など）といっしょにマンガを作るための、3
 
 つなぐと、こんなことができます。
 
-- MANGA MASTER BASE の画像ネームの下書きを MANGA BLOCKING へ送り、仕上がりを送り返す
+- MANGA MASTER BASE の「コマ割りの下書き（棒人間で編集できます）」を MANGA BLOCKING へ送り、仕上がりを送り返す。テキストネームを採用したページから、1ページずつでも送れて、同じ話の作品に足される（MANGA BLOCKING は 1.42.0 以上）
 - MANGA BLOCKING・CHARACTER BASE も、iPhone ⇄ PC の間で「送る・受け取る」ができる
 - キャラの設定は、CHARACTER BASE でコピーして、MANGA MASTER BASE・MANGA BLOCKING に貼る
 

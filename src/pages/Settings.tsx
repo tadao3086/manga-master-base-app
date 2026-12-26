@@ -175,7 +175,7 @@ export default function Settings() {
 
       {!LITE && (
         <Card title="MANGA BLOCKINGとの連携">
-          <p className="muted small">連携コードを1回貼るだけで、画像ネームの下書きと仕上がりを、ファイルを保存せずにやり取りできます。</p>
+          <p className="muted small">連携コードを1回貼るだけで、コマ割りの下書き（棒人間で編集できます）と仕上がりの画像ネームを、ファイルを保存せずにやり取りできます。</p>
           <button className="btn" onClick={() => navigate('/blocking')}>
             MANGA BLOCKINGとの連携を開く
           </button>

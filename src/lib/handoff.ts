@@ -43,7 +43,7 @@ export interface HandoffData {
   memories: { title: string; text: string }[];
   decisions: { decided: { text: string; reason: string }[]; open: { text: string; reason: string }[]; rejected: { text: string; reason: string }[] };
   replyTemplate: string;
-  extra?: string; // 頼む内容ごとの追加の説明（画像ネームの下書きの書き方など）
+  extra?: string; // 頼む内容ごとの追加の説明（コマ割りの下書きの書き方など）
   extraNoCast?: string; // 登場キャラを1人も入れないときの説明（「登場キャラ」の欄を指す案内のない形）
 }
 

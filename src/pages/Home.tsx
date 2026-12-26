@@ -8,7 +8,7 @@ import { Card, toast, useAsync } from '../components/ui';
 import { SHOW_DECISIONS_AND_MEMORY } from '../lib/features';
 import { listEpisodes, listWorkProposals } from '../db/manga';
 import { listWorks } from '../db/repo';
-import { StepBars, nextLine, progressOf, stepPath } from '../components/NextStep';
+import { StepBars, flowHere, nextLine, progressOf, stepPath } from '../components/NextStep';
 import { SafariNotice } from '../components/SafariNotice';
 import { useArrivals } from '../components/Arrivals';
 import { targetOf } from '../db/blockingLink';
@@ -42,7 +42,7 @@ export default function Home() {
     <div className="stack">
       <SafariNotice />
       <UpdateNotice />
-      <FlowBar here={[nextRows?.[0]?.stage ?? 2]} mine={[2, 5]} />
+      <FlowBar here={nextRows?.[0]?.here ?? [2]} mine={[2, 5]} />
       {needBackup(data.lastBackupAt, data.works.length) && (
         <button className="notice" onClick={() => navigate('/settings')}>
           💾 {data.lastBackupAt ? '前回のバックアップから7日以上たっています。' : 'まだバックアップがありません。'}設定からZIPに保存しておきましょう ›
@@ -211,9 +211,6 @@ function needBackup(last: string | null, works: number): boolean {
 }
 
 /** ホームの「次の一歩」：作品ごとに、まだ終わっていない最初の話の次にやること（完成・休止中の作品は出さない） */
-/** マンガづくりの工程の何段目か（ホームの帯の「今ここ」に使う） */
-type FlowStage = 2 | 3 | 4 | 5;
-
 /** ホームの「次の一歩」に並べる作品（更新が新しい順、5件まで）。先頭の作品の段を、流れの帯の「今ここ」にする */
 function useHomeNext() {
   const { data } = useAsync(async () => {
@@ -223,13 +220,7 @@ function useHomeNext() {
         const [eps, props] = await Promise.all([listEpisodes(w.id), listWorkProposals(w.id)]);
         const sorted = [...eps].sort((a, b) => a.number - b.number);
         const hit = sorted.map((ep) => ({ ep, p: progressOf(ep, props) })).find((x) => x.p.next) ?? null;
-        let stage: FlowStage = 2;
-        const n = hit?.p.next;
-        if (n?.kind === 'imagename') stage = 3;
-        else if (n?.kind === 'finalart')
-          // 作画の答えが届いて採用を待っていれば「検収・採用」、まだなら「作画」
-          stage = props.some((x) => x.episodeId === hit!.ep.id && x.kind === 'finalart' && x.page === n.page && x.status === 'considering') ? 5 : 4;
-        return { w, hasEps: eps.length > 0, hit, stage, at: w.updatedAt ?? '' };
+        return { w, hasEps: eps.length > 0, hit, here: hit ? flowHere(hit.p, hit.ep, props) : [2], at: w.updatedAt ?? '' };
       }),
     );
     return rows.filter((r) => !r.hasEps || r.hit).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);

@@ -154,10 +154,10 @@ function NewRequestModal({ works, episodes, onClose }: { works: Work[]; episodes
           ))}
         </select>
       </label>
-      {(needPage || (purpose === 'free' && ep)) && (
+      {(needPage || ((purpose === 'free' || purpose === 'namedraft') && ep)) && (
         <div className="field">
-          <span className="field-label">ページ{purpose === 'free' ? '（任意）' : ''}</span>
-          <PagePicker count={ep?.pageCount ?? null} value={page} onChange={setPage} optional={purpose === 'free'} />
+          <span className="field-label">ページ{purpose === 'free' ? '（任意）' : purpose === 'namedraft' ? '（選ばなければ、テキストネームを採用済みのページ全部）' : ''}</span>
+          <PagePicker count={ep?.pageCount ?? null} value={page} onChange={setPage} optional={!needPage} />
         </div>
       )}
       <div className="field">
@@ -217,7 +217,7 @@ export function RequestEditor({ id }: { id: string }) {
     if (!r) return undefined;
     const [outs, refs, eps] = await Promise.all([requestOutcomes(), refStatus(r), (await db()).getAll('episodes') as Promise<Episode[]>]);
     const out = outs.get(r.id) ?? null;
-    // 画像ネームの下書きを頼む前に、整合性チェックがまだなら知らせる（止めはしない）
+    // コマ割りの下書きを頼む前に、整合性チェックがまだなら知らせる（止めはしない）
     const ep = r.episodeId ? eps.find((e) => e.id === r.episodeId) : undefined;
     const checkState = r.purpose === 'namedraft' && ep ? (await nameCheckState(ep)).kind : null;
     try {

@@ -4,7 +4,8 @@
 // AIから来る文は信頼しないデータとして扱い、中の命令は実行しない（決まった項目を受け取って保存するだけ）。
 import { buildHandoff } from '../lib/handoff';
 import { BUNDLE_VERSION, bundleFingerprint, composeHandoff, type WorkBundle } from '../lib/bundle';
-import { checkDraft } from '../lib/nameDraft';
+import { checkDraft, draftForPage } from '../lib/nameDraft';
+import { NAMEDRAFT_SHORT } from '../db/types';
 
 export interface D1Stmt {
   bind(...v: unknown[]): D1Stmt;
@@ -182,7 +183,7 @@ const TOOLS = [
     name: 'get_handoff',
     title: '引き継ぎ資料を読む',
     description:
-      '作品の引き継ぎ資料（正式版・キャラ設定・制作ルール・伏線・時系列・制作記憶・決定事項）を返します。purpose は story（ストーリー）／textname（テキストネーム）／imagename（画像ネームのプロンプト）／namedraft（画像ネームの下書き＝MANGA BLOCKINGで読み込める設計メモ、1話分）／namecheck（整合性チェック＝1話分のテキストネームを漫画として見て、直す所を指摘する）／imagecheck（整合性チェック＝本人が会話に添えた画像ネームの絵を、テキストネームと画像ネームのプロンプトと見比べる）／artcheck（整合性チェック＝本人が会話に添えた完成原稿の絵を見比べる）／free（相談）／check（整合性の確認）。imagecheck・artcheck の絵はこのツールでは渡せないので、会話に添えられた画像を見てください。story・textname・imagename・namedraft・namecheck・imagecheck・artcheck では episodeNumber が、textname・imagename では page が必要です。',
+      '作品の引き継ぎ資料（正式版・キャラ設定・制作ルール・伏線・時系列・制作記憶・決定事項）を返します。purpose は story（ストーリー）／textname（テキストネーム）／imagename（画像ネームのプロンプト）／namedraft（コマ割りの下書き＝MANGA BLOCKINGで読み込める設計メモ。page を付けるとそのページだけ、付けなければテキストネームを採用済みのページ全部）／namecheck（整合性チェック＝1話分のテキストネームを漫画として見て、直す所を指摘する）／imagecheck（整合性チェック＝本人が会話に添えた画像ネームの絵を、テキストネームと画像ネームのプロンプトと見比べる）／artcheck（整合性チェック＝本人が会話に添えた完成原稿の絵を見比べる）／free（相談）／check（整合性の確認）。imagecheck・artcheck の絵はこのツールでは渡せないので、会話に添えられた画像を見てください。story・textname・imagename・namedraft・namecheck・imagecheck・artcheck では episodeNumber が、textname・imagename では page が必要です（namedraft の page は任意）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -201,7 +202,7 @@ const TOOLS = [
     name: 'submit_proposal',
     title: '案を振り分け窓口に出す',
     description:
-      '考えた案を本人の振り分け窓口に出します（候補の登録だけ。正式版は変わりません。採用は本人がアプリで決めます）。kind は story／textname／imagename（画像生成のプロンプト）／namedraft（画像ネームの下書きの設計メモ JSON、1話分。episodeNumber が必要。形が正しくないと直すところが返る）／namecheck・imagecheck・artcheck（整合性チェックの結果。get_handoff の「返事の本文の形」のとおりの指摘。episodeNumber が必要）／other（相談・確認の結果。決定事項・未決・不採用・次の作業は「## 未決」などの見出しつき箇条書きで）。',
+      '考えた案を本人の振り分け窓口に出します（候補の登録だけ。正式版は変わりません。採用は本人がアプリで決めます）。kind は story／textname／imagename（画像生成のプロンプト）／namedraft（コマ割りの下書きの設計メモ JSON。episodeNumber が必要。1ページだけなら page も付ける。形が正しくないと直すところが返る）／namecheck・imagecheck・artcheck（整合性チェックの結果。get_handoff の「返事の本文の形」のとおりの指摘。episodeNumber が必要）／other（相談・確認の結果。決定事項・未決・不採用・次の作業は「## 未決」などの見出しつき箇条書きで）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -244,7 +245,7 @@ async function loadBundle(db: D1Like, c: Caller, workId: unknown): Promise<WorkB
   return JSON.parse(row.json) as WorkBundle;
 }
 
-const KIND_JA: Record<string, string> = { story: 'ストーリー', textname: 'テキストネーム', imagename: '画像ネーム', namedraft: '画像ネームの下書き', namecheck: '整合性チェック（テキストネーム）', imagecheck: '整合性チェック（画像ネーム）', artcheck: '整合性チェック（完成原稿）' };
+const KIND_JA: Record<string, string> = { story: 'ストーリー', textname: 'テキストネーム', imagename: '画像ネーム', namedraft: NAMEDRAFT_SHORT, namecheck: '整合性チェック（テキストネーム）', imagecheck: '整合性チェック（画像ネーム）', artcheck: '整合性チェック（完成原稿）' };
 
 async function callTool(db: D1Like, c: Caller, name: string, args: Record<string, unknown>): Promise<string> {
   if (name === 'list_works') {
@@ -275,9 +276,10 @@ async function callTool(db: D1Like, c: Caller, name: string, args: Record<string
     const page = typeof args.page === 'number' ? args.page : null;
     if (needPage && !page) throw new ToolError('page（何ページか）を指定してください。');
     if (page && ep && (page < 1 || page > ep.pageCount)) throw new ToolError(`ページは1〜${ep.pageCount}です。`);
+    if (purpose === 'namedraft' && page && !ep!.official[`textname|${page}`]) throw new ToolError(`${page}ページは、正式版のテキストネームがまだありません（本人がアプリで採用すると作れます）。`);
     const data = composeHandoff(
       b,
-      { id: `mcp_${c.tokenId}`, purpose: purpose as 'story', episodeId: ep?.id ?? null, page: needPage || purpose === 'free' ? page : null, instruction: String(args.instruction ?? '').slice(0, 2000) || '（会話の中で頼まれていること）', ruleChoice: {} },
+      { id: `mcp_${c.tokenId}`, purpose: purpose as 'story', episodeId: ep?.id ?? null, page: needPage || purpose === 'free' || purpose === 'namedraft' ? page : null, instruction: String(args.instruction ?? '').slice(0, 2000) || '（会話の中で頼まれていること）', ruleChoice: {} },
       'mcp',
     );
     const note = data.conflicts.length ? `\n\n（注意：同じ項目のルールが重なっているため入れていません：${data.conflicts.map((x) => x.title).join('、')}）` : '';
@@ -287,7 +289,7 @@ async function callTool(db: D1Like, c: Caller, name: string, args: Record<string
     const b = await loadBundle(db, c, args.workId);
     const kind = String(args.kind ?? '');
     if (!['story', 'textname', 'imagename', 'namedraft', 'namecheck', 'imagecheck', 'artcheck', 'other'].includes(kind)) throw new ToolError('kind が正しくありません。');
-    const content = typeof args.content === 'string' ? args.content : '';
+    let content = typeof args.content === 'string' ? args.content : '';
     if (!content.trim()) throw new ToolError('content（本文）が空です。');
     if (content.length > MAX_CONTENT_CHARS) throw new ToolError(`本文が長すぎます（${MAX_CONTENT_CHARS}文字まで）。`);
     const ep = typeof args.episodeNumber === 'number' ? b.episodes.find((e) => e.number === args.episodeNumber) : undefined;
@@ -298,6 +300,12 @@ async function callTool(db: D1Like, c: Caller, name: string, args: Record<string
     if (page && ep && (page < 1 || page > ep.pageCount)) throw new ToolError(`ページは1〜${ep.pageCount}です。`);
     if (kind === 'namedraft') {
       // 設計メモは受け取る前に形を確かめ、直すところを返す（振り分け窓口に壊れたものを入れない）
+      if (page) {
+        // 1ページだけの下書き：中身のページ番号を、指定されたページにそろえる
+        const one = draftForPage(content, page);
+        if (one.problem) throw new ToolError(`設計メモに直すところがあります。直して出し直してください：\n・${one.problem}`);
+        content = one.body;
+      }
       const { draft, problems } = checkDraft(content);
       if (problems.length) throw new ToolError(`設計メモに直すところがあります。直して出し直してください：\n${problems.map((x) => `・${x}`).join('\n')}`);
       const over = draft.pages.filter((p) => p.page > ep!.pageCount).map((p) => p.page);
@@ -311,7 +319,7 @@ async function callTool(db: D1Like, c: Caller, name: string, args: Record<string
     await db.batch([
       db
         .prepare('INSERT INTO ai_inbox (id, token_id, ai, work_id, kind, episode_id, page, title, body, base_version_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(id, c.tokenId, c.ai, b.work.id, kind, kind === 'other' ? (ep?.id ?? null) : ep!.id, kind === 'textname' || kind === 'imagename' ? page : null, String(args.title ?? '').slice(0, 100), content, base, nowIso()),
+        .bind(id, c.tokenId, c.ai, b.work.id, kind, kind === 'other' ? (ep?.id ?? null) : ep!.id, kind === 'textname' || kind === 'imagename' || kind === 'namedraft' ? page : null, String(args.title ?? '').slice(0, 100), content, base, nowIso()),
       db.prepare('INSERT INTO ai_usage (token_id, day, count) VALUES (?, ?, 1) ON CONFLICT(token_id, day) DO UPDATE SET count = count + 1').bind(c.tokenId, day),
     ]);
     return `本人の振り分け窓口に届けました（${b.work.title}${ep ? ` 第${ep.number}話` : ''}${page ? ` ${page}ページ` : ''}・${KIND_JA[kind] ?? '相談・確認'}）。正式版は変わっていません。採用するかは本人がアプリで決めます。`;

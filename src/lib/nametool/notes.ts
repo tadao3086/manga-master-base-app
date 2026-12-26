@@ -9,6 +9,7 @@ import { BODY_TYPES, figureCorners, figureGeometry, figJoints } from './figureMo
 import { bbox } from './geometry';
 import { panelLabels, readingOrder } from './labels';
 import { partCorners, partName } from './partModel';
+import { pageNo as pageNoOf } from './pageNo';
 import type { Bubble, Character, Figure, FigureView, Page, ProjectDoc, Rect } from './types';
 
 const SHAPE_NAMES: Record<string, string> = {
@@ -197,7 +198,7 @@ export interface NotesFileNames {
 /** 1ページ分の補助情報シート（テキスト） */
 export function pageNotes(doc: ProjectDoc, pageId: string, files?: NotesFileNames): string {
   const page: Page = doc.pages[pageId];
-  const pageNo = doc.pageOrder.indexOf(pageId) + 1;
+  const pageNo = pageNoOf(doc, pageId);
   const chars = new Map(doc.characters.map((c) => [c.id, c]));
   const panels = page.panelIds.map((id) => doc.panels[id]);
   const labels = panelLabels(panels);
@@ -372,7 +373,7 @@ export function pageNotes(doc: ProjectDoc, pageId: string, files?: NotesFileName
   return L.join('\n');
 }
 
-export const notesFileName = (pageIndex: number) => `page-${String(pageIndex + 1).padStart(3, '0')}-notes.txt`;
+export const notesFileName = (no: number) => `page-${String(no).padStart(3, '0')}-notes.txt`;
 export const INSTRUCTIONS_FILE = 'common-instructions.txt';
 
 // ============================================================
@@ -388,7 +389,7 @@ const SHAPE_SHORT: Record<string, string> = {
 
 export function textNameTemplate(doc: ProjectDoc, pageId: string): string {
   const page: Page = doc.pages[pageId];
-  const pageNo = doc.pageOrder.indexOf(pageId) + 1;
+  const pageNo = pageNoOf(doc, pageId);
   const panels = page.panelIds.map((id) => doc.panels[id]);
   const labels = panelLabels(panels);
   const order = readingOrder(panels);
@@ -429,7 +430,7 @@ export function panelTemplate(doc: ProjectDoc, pid: string): string {
   return panelTemplateLines(doc, pid, labels.get(pid) ?? 'コマ', false).join('\n') + '\n';
 }
 
-export const templateFileName = (pageIndex: number) => `page-${String(pageIndex + 1).padStart(3, '0')}-textname.txt`;
+export const templateFileName = (no: number) => `page-${String(no).padStart(3, '0')}-textname.txt`;
 
 /** ChatGPTに貼る文章：共通作画指示文＋補助情報シート（ページ順）。テキストネームはこの後ろに貼り足す */
 export function pasteText(instructions: string, notes: string[]): string {

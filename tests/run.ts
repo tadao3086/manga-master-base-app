@@ -39,7 +39,7 @@ import { migrateStoredImages } from '../src/db/imageMigrate';
 import { parseReturnFile } from '../src/lib/nameReturn';
 import { NAMETOOL_AI, NAMETOOL_AI_OLD, importNameReturn, planNameImport } from '../src/db/nameImport';
 import { serverItemToText } from '../src/lib/aiInbox';
-import { DraftError, draftGuide, draftToNameToolFile, shortTail } from '../src/lib/nameDraft';
+import { DraftError, draftForPage, draftGuide, draftPages, draftTitle, draftToNameToolFile, shortTail } from '../src/lib/nameDraft';
 import { enshutsuDraftMap, enshutsuGuide, enshutsuLines, insertEnshutsu, panelAt, parseEnshutsu, toggleWord } from '../src/lib/enshutsu';
 import { OUTFIT_NOTE, outfitGuide } from '../src/lib/cbFields';
 import { migrateProject as migrateNameTool } from '../src/lib/nametool/migrate';
@@ -1761,6 +1761,88 @@ await t('受信箱：画像ネームの下書きは話ごとに振り分け、�
   assert.ok(bad.problems.some((p) => p.includes('設計メモ：') && p.includes('moonwalk')), JSON.stringify(bad.problems));
 });
 
+/** 架空の設計メモ（指定した番号のページだけ） */
+const draftOf = (nos: number[]) => JSON.stringify({ format: 'mmb-name-draft', version: 1, characters: [{ id: 'A', name: 'ハル' }], pages: nos.map((page) => ({ page, rows: [{ panels: [{ note: `${page}の絵`, figures: [{ who: 'A', x: 0.5, y: 0.6, pose: 'stand' }] }] }] })) });
+
+await t('コマ割り（0.65.0）：3ページ目だけの下書きも番号を詰めず、どの話かの印が付く', async () => {
+  const o = { workId: 'w1', workTitle: '架空の作品', episodeId: 'e1', episodeNumber: 1 };
+  const r = draftToNameToolFile(draftOf([5, 3]), '架空の作品 第1話', o);
+  const file = JSON.parse(r.file);
+  assert.equal(file.from, 'manga-master-base');
+  assert.equal(file.app, 'manga-name-tool');
+  const back = migrateNameTool(file);
+  assert.deepEqual(back.pageOrder.map((id) => back.pages[id].no), [3, 5]);
+  assert.deepEqual(back.mmb, o);
+  assert.equal(back.name, '架空の作品 第1話');
+  assert.deepEqual(r.warnings, []);
+  assert.ok(r.notes[0].includes('3ページ目') && r.notes[1].includes('5ページ目'), r.notes[0]);
+  // どの話か分からなければ印を付けない（前と同じ形）
+  assert.equal(migrateNameTool(JSON.parse(draftToNameToolFile(draftOf([1]), 'x').file)).mmb, undefined);
+  assert.equal(draftTitle('架空 第1話', [3], 8), '架空 第1話 P3');
+  assert.equal(draftTitle('架空 第1話', [1, 2], 2), '架空 第1話');
+  assert.deepEqual(draftPages(draftOf([5, 3])), [3, 5]);
+  assert.equal(draftPages('こわれた文'), null);
+});
+
+await t('コマ割り（0.65.0）：1ページだけ頼んだ返事を、頼んだページにそろえる', async () => {
+  assert.deepEqual(draftPages(draftForPage(draftOf([1]), 3).body), [3], '1から数え直されても、頼んだページに直す');
+  assert.deepEqual(draftPages(draftForPage(draftOf([2, 3, 4]), 3).body), [3], 'ほかのページは入れない');
+  assert.ok(draftForPage(draftOf([1, 2]), 3).problem?.includes('3ページ目の設計がありません'));
+  assert.equal(draftForPage(draftOf([3]), 3).body, draftOf([3]));
+  assert.equal(draftForPage('こわれた文', 3).body, 'こわれた文');
+});
+
+await t('コマ割り（0.65.0）：採用したページだけ依頼でき、資料・返し方・振り分けもそのページになる', async () => {
+  const { progressOf, flowHere, nextLine } = await import('../src/lib/progress');
+  const w = await createWork('コマ割りテスト');
+  const ep = await createEpisode(w.id, { title: '', pageCount: 4 });
+  const state = async () => {
+    const e = (await getEpisode(ep.id))!;
+    const ps = await listProposals(ep.id);
+    const p = progressOf(e, ps);
+    return { p, here: flowHere(p, e, ps) };
+  };
+  await setProposalStatus((await addProposal(ep.id, { kind: 'story', page: null, ai: '架空', content: 'あらすじ' })).id, 'adopted');
+  assert.deepEqual((await state()).here, [2]);
+  await assert.rejects(() => createRequest({ workId: w.id, episodeId: ep.id, page: 3, purpose: 'namedraft' }), /テキストネームを採用してから/);
+  for (const pg of [2, 3]) await setProposalStatus((await addProposal(ep.id, { kind: 'textname', page: pg, ai: '架空', content: `${pg}ページの文章` })).id, 'adopted');
+  const s = await state();
+  assert.deepEqual(s.p.ready, [2, 3]);
+  assert.deepEqual(s.here, [2, 3], '残りのテキストネームがあっても、コマ割りに進める');
+
+  const r = await createRequest({ workId: w.id, episodeId: ep.id, page: 3, purpose: 'namedraft' });
+  assert.equal(r.page, 3);
+  const text = currentText(r, await gatherHandoff(r));
+  assert.ok(text.includes('3ページ目だけ') && text.includes('"pages":[{"page":3,') && text.includes('\npage: 3\n'), text);
+  assert.ok(text.includes('3ページの文章') && text.includes('2ページの文章'), '前のページも、続きを合わせるために見せる');
+  assert.ok(!text.includes('正式版のテキストネームがありません') && !text.includes('全ページ分'));
+  // 番号をまちがえた返事も、頼んだページになる（原文は残る）
+  const [it] = await ingest(`---\nrequestId: ${r.id}\nkind: コマ割りの下書き\nsourceAI: 架空AI\n---\n${draftOf([1])}`);
+  assert.deepEqual([it.kind, it.page, it.problems.length, it.episodeId], ['namedraft', 3, 0, ep.id]);
+  assert.deepEqual(draftPages(it.body), [3]);
+  assert.ok(it.raw.includes('"page":1'));
+  const [bad] = await ingest(`---\nrequestId: ${r.id}\nsourceAI: 架空AI\n---\n${draftOf([1, 2])}`);
+  assert.ok(bad.problems.some((x) => x.includes('3ページ目の設計がありません')), JSON.stringify(bad.problems));
+
+  // まとめて：採用済みのページだけを全部
+  const all = await createRequest({ workId: w.id, episodeId: ep.id, purpose: 'namedraft' });
+  assert.equal(all.page, null);
+  const at = currentText(all, await gatherHandoff(all));
+  assert.ok(at.includes('1・4ページは正式版のテキストネームがありません') && !at.includes('\npage: '));
+  const [ai] = await ingest(`---\nrequestId: ${all.id}\nsourceAI: 架空AI\n---\n${draftOf([2, 3])}`);
+  assert.deepEqual([ai.page, ai.problems.length, draftPages(ai.body)], [null, 0, [2, 3]]);
+  // 前の呼び名の見出しも、今までどおり読める
+  const [old] = await ingest(`---\nworkId: ${w.id}\nepisodeId: ${ep.id}\nkind: 画像ネームの下書き\nsourceAI: 架空AI\n---\n${draftOf([2])}`);
+  assert.equal(old.kind, 'namedraft');
+
+  // 全ページ採用したら「次は コマ割り」。画像ネームの案が届いたページは、もう ready に数えない
+  for (const pg of [1, 4]) await setProposalStatus((await addProposal(ep.id, { kind: 'textname', page: pg, ai: '架空', content: 'x' })).id, 'adopted');
+  await addProposal(ep.id, { kind: 'imagename', page: 2, ai: 'MANGA BLOCKING', content: 'x' });
+  const e = await state();
+  assert.deepEqual([e.p.ready, e.here], [[1, 3, 4], [3]]);
+  assert.equal(nextLine(e.p), '次は コマ割り（MANGA BLOCKING） 0/4ページ済み');
+});
+
 await t('MANGA BLOCKINGから取り込む：各ページの画像ネームに検討中の案として入る。ないページ・二重取り込みは入れない', async () => {
   const w = await createWork('取り込みテスト');
   const ep = await createEpisode(w.id, { title: '', pageCount: 8 });
@@ -1967,7 +2049,7 @@ await t('画像ネームの設計メモ：吹き出しの line（セリフ）が
 
 await t('マンガづくりの流れ：MANGA BLOCKING と同じ5段で、このアプリは②と⑤', async () => {
   const { FLOW_STEPS } = await import('../src/components/FlowBar');
-  assert.deepEqual(FLOW_STEPS.map((x) => x.name), ['キャラ', '話・文字', '画像ネーム', '作画', '検収・採用']);
+  assert.deepEqual(FLOW_STEPS.map((x) => x.name), ['キャラ', '話・文字', 'コマ割り', '作画', '検収・採用']);
   assert.deepEqual(FLOW_STEPS.filter((x) => x.home === 'M.M.BASE').map((x) => x.no), [2, 5]);
   assert.equal(FLOW_STEPS[3].home, null);
 });

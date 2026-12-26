@@ -85,7 +85,7 @@ export const OUTFIT_NOTE: Record<string, string> = {
   outfitVariations: '（着替え：テキストネームの「服装：」で指定したコマだけ）',
 };
 
-/** テキストネームの「服装」の行の決まり（テキストネーム・整合性チェック・画像ネームの下書きの依頼に入れる） */
+/** テキストネームの「服装」の行の決まり（テキストネーム・整合性チェック・コマ割りの下書きの依頼に入れる） */
 export function outfitGuide(hasCast = true): string {
   return [
     '## 服装の書き方（テキストネーム）',
