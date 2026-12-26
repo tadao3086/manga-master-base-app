@@ -2,8 +2,8 @@
 // 自動で採用することはない（正式版は変わらない）。分からないもの・食い違うものは「確認待ち」のまま。
 import { db, newId, now } from './db';
 import type { Episode, InboxItem, InboxKind, ProductionRequest, Proposal, TrashItem, Work } from './types';
-import { looksLikeRequestText, parseIncoming, resolveTarget, type Target } from '../lib/intake';
-import { checkDraft, draftForPage } from '../lib/nameDraft';
+import { looksLikeRequestText, parseIncoming, resolveTarget, stripReplyHeaders, type Target } from '../lib/intake';
+import { checkDraft, draftForPage, draftPages } from '../lib/nameDraft';
 import { STAGE_NAME, STAGE_OF, isCheckKind, parseFindings, type CheckKind } from '../lib/nameCheck';
 
 /** コマ割りの下書き（設計メモ）は、中身の形もここで確かめておく */
@@ -34,11 +34,22 @@ function requestTarget(r: ProductionRequest): Record<string, string> {
   return out;
 }
 
-/** 取り込む（何件でも）。原文はそのまま残す */
-export async function ingest(text: string, opts: { fileName?: string | null; ai?: string } = {}): Promise<InboxItem[]> {
+/** 「3ページ目だけ」と頼んだ下書きは、返事の番号がちがっていても頼んだページにそろえる（原文は raw に残る） */
+function fitDraft(kind: InboxKind | null, body: string, req: ProductionRequest | undefined): { body: string; problem?: string } {
+  return kind === 'namedraft' && req?.purpose === 'namedraft' && req.page ? draftForPage(body, req.page) : { body };
+}
+
+/** AIの名前。書かれていない・見本のままなら undefined */
+const writtenAi = (declared: Record<string, string>) => (declared.ai && !/^（/.test(declared.ai) ? declared.ai : undefined);
+
+/** 題が書かれていないときの題：本文の最初の行 */
+const autoTitle = (body: string) => (body.split('\n').find((l) => l.trim())?.trim().replace(/^#+\s*/, '') ?? '').slice(0, 40) || '（本文なし）';
+
+/** 取り込む（何件でも）。原文はそのまま残す。single は、1件だと分かっている文（本文の中の見出しで分けない） */
+export async function ingest(text: string, opts: { fileName?: string | null; ai?: string; single?: boolean } = {}): Promise<InboxItem[]> {
   if (looksLikeRequestText(text))
     throw new Error('これはAIに送る「依頼文」です（「AIへの制作依頼」の「プロンプトをコピー」でコピーしたもの）。AIに貼って送り、返ってきた答えをコピーしてから取り込んでください。');
-  const parsed = parseIncoming(text, opts.fileName);
+  const parsed = parseIncoming(text, opts.fileName, { single: opts.single });
   if (parsed.length === 0) throw new Error('中身が空でした。AIの答えをもう一度コピーしてから取り込んでください。');
   const { works, episodes } = await targets();
   const requests = (await (await db()).getAll('requests')) as ProductionRequest[];
@@ -47,10 +58,8 @@ export async function ingest(text: string, opts: { fileName?: string | null; ai?
     const req = p.declared.requestId ? requests.find((r) => r.id === p.declared.requestId) : undefined;
     const fromReq = req ? requestTarget(req) : null;
     const t = resolveTarget(fromReq ? { ...p.declared, ...fromReq } : p.declared, works, episodes);
-    // 「3ページ目だけ」と頼んだ下書きは、返事の番号がちがっていても頼んだページにそろえる（原文は raw に残る）
-    const one = t.kind === 'namedraft' && req?.purpose === 'namedraft' && req.page ? draftForPage(p.body, req.page) : { body: p.body };
+    const one = fitDraft(t.kind, p.body, req);
     const body = one.body;
-    const firstLine = p.body.split('\n').find((l) => l.trim())?.trim().replace(/^#+\s*/, '') ?? '';
     const checkTitle = isCheckKind(t.kind) ? nameCheckTitle(episodes.find((e) => e.id === t.episodeId)?.number ?? null, p.body, t.kind) : '';
     return {
       id: newId('inbox'),
@@ -58,8 +67,8 @@ export async function ingest(text: string, opts: { fileName?: string | null; ai?
       raw: p.raw,
       body,
       fileName: opts.fileName ?? null,
-      sourceAi: p.declared.ai && !/^（/.test(p.declared.ai) ? p.declared.ai : opts.ai?.trim() || '不明',
-      title: checkTitle || p.declared.title || firstLine.slice(0, 40) || '（本文なし）',
+      sourceAi: writtenAi(p.declared) ?? (opts.ai?.trim() || '不明'),
+      title: checkTitle || p.declared.title || autoTitle(p.body),
       ...(t.workId ? { workId: t.workId } : {}),
       ...(t.episodeId ? { episodeId: t.episodeId } : {}),
       page: t.page,
@@ -98,6 +107,16 @@ export async function pendingInboxCount(): Promise<number> {
   return (await listInbox()).filter((s) => s.status === 'pending').length;
 }
 
+/** 前の版で見出しを読めずに届いたもの：本文に残った見出しを除き、見出しが1つならその中身（依頼IDなど）も使う。原文（raw）は変えない */
+function leftoverHeader(cur: InboxItem): { body: string; declared: Record<string, string> } {
+  // 設計メモの JSON だけが届いて、本文が空のまま残っているもの
+  if (!cur.body.trim() && draftPages(cur.raw)) return { body: cur.raw, declared: cur.declared };
+  const body = stripReplyHeaders(cur.body);
+  if (body === cur.body) return { body, declared: cur.declared };
+  const heads = parseIncoming(cur.body).filter((p) => Object.keys(p.declared).length);
+  return { body: body.trim(), declared: !Object.keys(cur.declared).length && heads.length === 1 ? heads[0].declared : cur.declared };
+}
+
 /** 振り分け先を手で決める。決めた内容でもう一度確かめ直す */
 export async function setInboxTarget(id: string, t: { workId?: string; episodeId?: string; page: number | null; kind: InboxKind | null; ai?: string }): Promise<InboxItem> {
   const { works, episodes } = await targets();
@@ -110,15 +129,24 @@ export async function setInboxTarget(id: string, t: { workId?: string; episodeId
   const d = await db();
   const cur = (await d.get('sources', id)) as InboxItem | undefined;
   if (!cur) throw new Error('振り分け窓口にこの案が見つかりません（消したか、別の画面で動かしました）。振り分け窓口を開き直してください。');
+  const left = leftoverHeader(cur);
+  const req = left.declared.requestId ? ((await d.get('requests', left.declared.requestId)) as ProductionRequest | undefined) : undefined;
+  const one = fitDraft(r.kind, left.body, req && req.episodeId === r.episodeId ? req : undefined);
+  const body = one.body;
+  const title = isCheckKind(r.kind) ? nameCheckTitle(episodes.find((e) => e.id === r.episodeId)?.number ?? null, body, r.kind) : left.declared.title || autoTitle(left.body);
   const next: InboxItem = {
     ...cur,
+    body,
+    declared: left.declared,
+    // 題が、読めなかった見出しの「⸻」などのままなら付け直す
+    title: left.body !== cur.body && cur.title === autoTitle(cur.body) ? title : cur.title,
     workId: r.workId,
     episodeId: r.episodeId,
     page: r.page,
     kind: r.kind,
     how: 'manual',
-    problems: [...r.problems, ...(cur.body.trim() ? [] : ['本文がありません']), ...draftProblems(r.kind, cur.body)],
-    sourceAi: t.ai?.trim() || cur.sourceAi,
+    problems: [...r.problems, ...(body.trim() ? [] : ['本文がありません']), ...(one.problem ? [`設計メモ：${one.problem}`] : []), ...draftProblems(r.kind, body)],
+    sourceAi: t.ai?.trim() || (cur.sourceAi === '不明' && writtenAi(left.declared)) || cur.sourceAi,
     updatedAt: now(),
   };
   if (!next.workId) delete next.workId;

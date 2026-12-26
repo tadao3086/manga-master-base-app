@@ -2594,4 +2594,133 @@ await t('返事の見出し：「⸻」で始まり空の行で終わる形も�
   for (const body of ['⸻\n話：むかしの話\nタイトル：夜\n\n本文', '⸻\n場所：駅\nセリフ：やあ', '⸻', '⸻\n\n本文だけ']) assert.equal(stripReplyHeaders(body), body);
 });
 
+// ---------- ChatGPTの画面からコピーした返事（0.65.2） ----------
+const HEAD_FORMS: [string, (h: string[], body: string) => string][] = [
+  ['--- で囲んだ形（今まで）', (h, b) => `---\n${h.join('\n')}\n---\n${b}`],
+  ['⸻ で囲んだ形', (h, b) => `⸻\n${h.join('\n')}\n⸻\n${b}`],
+  ['線の前後に空行', (h, b) => `\n⸻\n\n${h.join('\n')}\n\n⸻\n\n${b}`],
+  ['項目の間にも空行', (h, b) => `⸻\n\n${h.join('\n\n')}\n\n⸻\n\n${b}`],
+  ['閉じの線が無い', (h, b) => `⸻\n\n${h.join('\n')}\n\n${b}`],
+  ['始まりは --- で、閉じの線が無い', (h, b) => `---\n${h.join('\n')}\n\n${b}`],
+  ['線と最初の項目が同じ行', (h, b) => `⸻ ${h.join('\n')}\n\n${b}`],
+  ['最後の項目と閉じの線が同じ行', (h, b) => `⸻ ${h.join('\n')} ⸻\n\n${b}`],
+  ['1行につぶれた', (h, b) => `⸻ ${h.join(' ')} ⸻\n${b}`],
+  ['1行につぶれて、線が別の行', (h, b) => `⸻\n\n${h.join(' ')}\n\n${b}`],
+  ['--- の中で1行につぶれた', (h, b) => `---\n${h.join(' ')}\n---\n${b}`],
+  ['1行につぶれて、本文も同じ行から', (h, b) => `⸻ ${h.join(' ')} ${b}`],
+  ['見出しが ## になった', (h, b) => `⸻\n\n## ${h.join('\n')}\n\n${b}`],
+  ['始まりの線も消えた', (h, b) => `${h.join('\n')}\n\n${b}`],
+  ...['—', '――', '──', '———', '━━━━', '⸻⸻'].map((r): [string, (h: string[], body: string) => string] => [`横線 ${r}`, (h, b) => `${r}\n${h.join('\n')}\n${r}\n\n${b}`]),
+];
+const formDraft = (page = 2, line = 'やあ') => JSON.stringify({ format: 'mmb-name-draft', version: 1, characters: [{ id: 'A', name: '人物A' }], pages: [{ page, rows: [{ panels: [{ figures: [{ who: 'A', x: 0.5, y: 0.6, pose: 'stand' }], bubbles: [{ who: 'A', x: 0.3, y: 0.2, line }] }] }] }] }, null, 2);
+const FORM_BODY: Record<string, string> = {
+  story: '人物Aが朝の道を歩く。\n\n⸻\n\n話：3\nタイトル：朝の道\n\n---\n\n終わり。',
+  textname: '1コマ目：朝の道\nセリフ：やあ\n\n---\n\n2コマ目：夜の道',
+  imagename: 'モノクロのマンガのページ。1コマ目は朝の道。\n\n⸻\n\n2コマ目は夜の道。',
+  namedraft: formDraft(),
+  namecheck: '## 指摘1\n- 場所: 1ページ ■上段\n- 項目: 演出／視線\n- 重さ: 注意\n- 問題: 向きが分からない。\n- 修正前: 人物Aが立つ。\n- 修正案: 人物Aが右を向いて立つ。',
+};
+
+await t('返事の見出し（0.65.2）：線の形が変わっても、どの種類でも作品・話・ページ・種類が決まり、本文は変わらない', async () => {
+  const w = await createWork('見出しの形テスト（架空）');
+  const ep = await createEpisode(w.id, { pageCount: 3 });
+  for (const [kind, body] of Object.entries(FORM_BODY)) {
+    const paged = !['story', 'namecheck'].includes(kind);
+    const h = ['schemaVersion: 1', 'requestId: req_nai', `workId: ${w.id}`, `作品: ${w.title}`, `episodeId: ${ep.id}`, '話: 1', ...(paged ? ['page: 2'] : []), `kind: ${kind}`, 'sourceAI: ChatGPT'];
+    for (const [name, make] of HEAD_FORMS) {
+      const at = `${kind}：${name}`;
+      const got = parseIncoming(make(h, body));
+      assert.equal(got.length, 1, at);
+      assert.equal(got[0].body, body, at);
+      assert.equal(got[0].raw, make(h, body).trim(), `${at}（原文）`);
+      const r = resolveTarget(got[0].declared, [w], [ep]);
+      assert.deepEqual([r.workId, r.episodeId, r.page, r.kind, r.problems, got[0].declared.ai], [w.id, ep.id, paged ? 2 : null, kind, [], 'ChatGPT'], at);
+      assert.equal(stripReplyHeaders(make(h, body)).trim(), body, `${at}（取り除き）`);
+      // 2件続いていても、1件ずつに分ける
+      const h2 = h.map((l) => (l.startsWith('page') ? 'page: 3' : l));
+      const two = parseIncoming(`${make(h, body)}\n\n${make(h2, body)}`);
+      assert.deepEqual(two.map((x) => [x.body, x.declared.page, x.declared.kind]), [[body, h.includes('page: 2') ? '2' : undefined, kind], [body, paged ? '3' : undefined, kind]], `${at}（2件）`);
+    }
+  }
+  await trashWork(w.id);
+});
+
+await t('返事の見出し（0.65.2）：本文の区切り線・「話：3」「タイトル：…」を見出しとまちがえない', () => {
+  for (const body of ['⸻\n話：3\nタイトル：朝の道\n⸻\n本文', '——\n作品：架空\n話：3\nページ：2\n種類：メモ\n——\n本文', '前の文\n\n⸻\n\n後の文', '話：3\nタイトル：朝の道', '⸻\n話：3 ページ：2 種類：ストーリー\n⸻', '⸻', 'schemaVersion: 1 という項目の説明です']) {
+    const got = parseIncoming(body);
+    assert.deepEqual([got.length, got[0].body, got[0].declared], [1, body, {}], body);
+  }
+  // 閉じの線が無い見出しのすぐ下・空行の下にある、本文の「タイトル：…」「場所：…」
+  for (const gap of ['\n', '\n\n']) {
+    const [p] = parseIncoming(`⸻\nschemaVersion: 1\nworkId: w\nkind: story\nsourceAI: ChatGPT${gap}タイトル：朝の道\n話：3\n場所：駅\n\n⸻\n\n続き`);
+    assert.deepEqual([p.body, p.declared.title, p.declared.episode], ['タイトル：朝の道\n話：3\n場所：駅\n\n⸻\n\n続き', undefined, undefined]);
+  }
+  // 前に説明文があれば、今までどおり別の1件として残す。全体が ``` で囲まれているだけなら、余分な1件は作らない
+  assert.deepEqual(parseIncoming('作りました。\n\n⸻\n\nschemaVersion: 1\nworkId: w\nkind: story\nsourceAI: ChatGPT\n\n本文').map((x) => x.body), ['作りました。', '本文']);
+  assert.deepEqual(parseIncoming('```\n---\nschemaVersion: 1\nworkId: w\nkind: story\n---\n本文\n```').map((x) => x.body), ['本文']);
+  // 見出しの途中に知らない項目があっても、その後ろの種類まで読む
+  assert.equal(parseIncoming('⸻\nschemaVersion: 1\nworkId: w\nmodel: x\nkind: story\nsourceAI: ChatGPT\n⸻\n本文')[0].declared.kind, 'story');
+});
+
+await t('設計メモ（0.65.2）：前後の説明文・``` ・“ ” に変わった引用符があっても読む。セリフは変えない', () => {
+  const lineOf = (s: string) => Object.values(draftToNameToolFile(s, 'x').doc.bubbles)[0].dialogue;
+  const raw = formDraft();
+  for (const s of [`作りました。\n\n${raw}\n\n以上です。`, `{A} の案です。\n\`\`\`json\n${raw}\n\`\`\`\n直すところがあれば言ってください。`, `json\n${raw}`, `${raw}\n\`\`\``]) {
+    assert.deepEqual(draftPages(s), [2]);
+    assert.equal(lineOf(s), 'やあ');
+  }
+  const smart = (s: string) => s.replace(/"([^"\n]*)"/g, '“$1”');
+  assert.throws(() => JSON.parse(smart(raw)));
+  assert.equal(lineOf(`説明です。\n${smart(raw)}\n以上`), 'やあ');
+  for (const line of ['彼は“はい”と言った', '“はい”', '“はい”、“いいえ”', 'A: {b}, [c]', '1行目\n2行目']) {
+    assert.equal(lineOf(formDraft(2, line)), line, 'ふつうの引用符なら、中の “ ” はそのまま');
+    assert.equal(lineOf(smart(formDraft(2, line))), line, '囲みだけ直し、中の “ ” はそのまま');
+  }
+  // 直せないとき・下書きが2つあるときは、決めつけずに知らせる
+  assert.throws(() => draftToNameToolFile(smart(raw).slice(0, -20), 'x'), /JSON の形/);
+  assert.throws(() => draftToNameToolFile(`${raw}\n\n${formDraft(3)}`, 'x'), /2つ以上/);
+  assert.equal(lineOf(`${raw}\n\nもう一度書きます。\n${raw}`), 'やあ');
+});
+
+await t('振り分け窓口（0.65.2）：「⸻」の返事が下書きとして使える。前に届いて読めなかったものも、振り分け先を選べば使える', async () => {
+  const w = await createWork('窓口テスト（架空）');
+  const ep = await createEpisode(w.id, { pageCount: 3 });
+  await setProposalStatus((await addProposal(ep.id, { kind: 'textname', page: 2, ai: 'Claude', content: '1コマ目：朝の道' })).id, 'adopted');
+  const r = await createRequest({ workId: w.id, episodeId: ep.id, page: 2, purpose: 'namedraft', ai: 'ChatGPT' });
+  const tpl = (await gatherHandoff(r)).replyTemplate;
+  assert.ok(tpl.endsWith('（ここに本文）'), '依頼文の最後はそのまま');
+  // 依頼文の見本どおりの返事が、画面からのコピーで ⸻ になったもの（AIはページを1から数えている）
+  const reply = `${tpl.slice(tpl.indexOf('---\n')).replace(/（あなたのAIの名前[^）]*）/, 'ChatGPT').replace(/^---$/gm, '⸻').replace('（ここに本文）', '')}\n${formDraft(1)}`;
+  assert.ok(reply.startsWith('⸻\n'));
+  const [it] = await ingest(reply);
+  assert.deepEqual([it.kind, it.workId, it.episodeId, it.page, it.problems, draftPages(it.body)], ['namedraft', w.id, ep.id, 2, [], [2]]);
+  assert.equal(draftToNameToolFile(it.body, 'x').doc.pageOrder.length, 1);
+
+  // 前の版で届いて、見出しが本文に残ったままのもの
+  const d = await db();
+  const old = { ...it, id: 'inbox_old', raw: reply, body: reply, title: '⸻', declared: {}, sourceAi: '不明', kind: null, page: null, how: 'none' as const, problems: ['振り分け先（作品・話・ページ・種類）が書かれていません'], workId: undefined, episodeId: undefined };
+  await d.put('sources', old);
+  const fixed = await setInboxTarget('inbox_old', { workId: w.id, episodeId: ep.id, page: null, kind: 'namedraft' });
+  assert.deepEqual([fixed.problems, fixed.raw, fixed.declared.requestId, fixed.sourceAi, draftPages(fixed.body)], [[], reply, r.id, 'ChatGPT', [2]]);
+  assert.notEqual(fixed.title, '⸻');
+  // 文章の種類でも、見出しを除いた本文だけが案になる
+  const oldText = `⸻\n\nschemaVersion: 1\nworkId: ${w.id}\nkind: textname\nsourceAI: ChatGPT\n\n1コマ目：夜の道\n話：3`;
+  await d.put('sources', { ...old, id: 'inbox_old2', raw: oldText, body: oldText });
+  const t2 = await setInboxTarget('inbox_old2', { workId: w.id, episodeId: ep.id, page: 3, kind: 'textname' });
+  assert.deepEqual([t2.body, t2.raw, t2.title], ['1コマ目：夜の道\n話：3', oldText, '1コマ目：夜の道']);
+  await fileInboxItem('inbox_old2');
+  assert.ok((await listProposals(ep.id)).some((p) => p.content === '1コマ目：夜の道\n話：3'));
+  // 見出しが残っていないものは、本文も題も変えない
+  await d.put('sources', { ...old, id: 'inbox_old3', raw: ' 朝の道\n', body: ' 朝の道\n', title: '自分の題' });
+  const t3 = await setInboxTarget('inbox_old3', { workId: w.id, episodeId: ep.id, page: 1, kind: 'textname' });
+  assert.deepEqual([t3.body, t3.title, t3.declared], [' 朝の道\n', '自分の題', {}]);
+  // JSON だけをコピーしたもの
+  const [only] = await ingest(formDraft(3));
+  assert.deepEqual((await setInboxTarget(only.id, { workId: w.id, episodeId: ep.id, page: null, kind: 'namedraft' })).problems, []);
+  // AIから直接届いた1件は、本文の中に見出しの形があっても分けない
+  const direct = await ingest(serverItemToText({ id: 'x', ai: 'Claude', work_id: w.id, kind: 'textname', episode_id: ep.id, page: 1, title: '', body: `1コマ目\n\n${oldText}`, base_version_id: null, created_at: '' }), { single: true });
+  assert.deepEqual([direct.length, direct[0].body, direct[0].page], [1, `1コマ目\n\n${oldText}`, 1]);
+  await trashWork(w.id);
+});
+
 console.log(`\n${passed} 件成功${process.exitCode ? '（失敗あり）' : ''}`);
