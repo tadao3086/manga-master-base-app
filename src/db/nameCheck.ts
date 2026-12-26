@@ -3,6 +3,7 @@
 // 前の版は残る（戻せる）。MANGA BLOCKINGの配置や絵そのものを直す指摘は、本人が手で直す（記録だけ残す）。
 import { db, now } from './db';
 import { addVersionInTx, slot } from './official';
+import { isDraftText } from '../lib/nameDraft';
 import type { CheckReview, Episode, InboxItem, Manuscript, ProductionRequest, Proposal, Work } from './types';
 import type { StoredImage } from '../lib/storedImage';
 import { FIX_TARGET_LABEL, applyFixes, isCheckKind, parseFindings, type CheckKind, type CheckResult, type Finding, type RecheckLine } from '../lib/nameCheck';
@@ -239,7 +240,7 @@ export async function applyCheckFixes(itemId: string): Promise<ApplyResult> {
           const doc = docs[k];
           if (!doc.ms) continue;
           const r = applyFixes(doc.content, [{ key: f.key, before: f.before, after: review[f.key].text ?? f.after }]);
-          if (r.applied.length) {
+          if (r.applied.length && !isDraftText(r.content)) {
             doc.content = r.content;
             doc.applied.push(f);
             done = true;

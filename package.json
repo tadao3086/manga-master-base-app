@@ -10,6 +10,7 @@
     "test": "tsx tests/run.ts && tsx tests/worker.ts && NODE_NO_WARNINGS=1 tsx tests/ai.ts && NODE_NO_WARNINGS=1 tsx tests/link.ts && NODE_NO_WARNINGS=1 tsx tests/device.ts",
     "test:browser": "node tests/browser.mjs; a=$?; node tests/browser-ai.mjs && exit $a",
     "test:inbox": "node tests/browser-inbox.mjs",
+    "test:draft": "node tests/browser-draft.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

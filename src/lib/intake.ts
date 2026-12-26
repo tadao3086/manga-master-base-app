@@ -378,7 +378,9 @@ function tryJson(text: string): ParsedItem[] | null {
     }
     // コマ割りの下書き（設計メモ）の JSON だけが届いたときは、その JSON が本文
     const draft = r.format === 'mmb-name-draft' && Array.isArray(r.pages) ? JSON.stringify(o, null, 2) : '';
-    const body = String(r.content ?? r.body ?? r.text ?? r.本文 ?? draft).trim();
+    const content = r.content ?? r.body ?? r.text ?? r.本文 ?? draft;
+    const inner = content && typeof content === 'object' && (content as { format?: unknown }).format === 'mmb-name-draft'; // 本文が文字ではなく JSON のまま入っていた
+    const body = (inner ? JSON.stringify(content, null, 2) : String(content)).trim();
     const arr = (x: unknown) => (Array.isArray(x) ? x.map((y) => String(y).trim()).filter(Boolean) : []);
     const lists = pickLists(body);
     out.push({

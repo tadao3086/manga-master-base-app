@@ -195,6 +195,10 @@ await t('MCP：画像ネームの下書き（1話分の設計メモ）を頼む�
   const r2 = db.raw.prepare("SELECT page, body FROM ai_inbox WHERE kind = 'namedraft' AND page IS NOT NULL").get() as any;
   assert.equal(r2.page, 2);
   assert.equal(JSON.parse(r2.body).pages[0].page, 2);
+  // 種類をまちがえて出しても、中身が下書きなら下書きとして届く（0.65.3）
+  const wrong = await call(tokenA, 'submit_proposal', { workId: 'work_a', kind: 'textname', episodeNumber: 1, page: 3, content: JSON.stringify(good) });
+  assert.ok(!wrong.isError && wrong.text.includes('コマ割りの下書き'), wrong.text);
+  assert.equal((db.raw.prepare('SELECT kind FROM ai_inbox WHERE page = 3').get() as any).kind, 'namedraft');
 });
 
 await t('整合性チェック（namecheck）：1話分の依頼文を読み、結果を受信箱に出せる', async () => {

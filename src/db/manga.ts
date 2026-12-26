@@ -5,7 +5,8 @@ import { db, newId, now } from './db';
 import { MAX_FINALART_PER_PAGE, hasTextVersions, type Adoption, type Chapter, type Episode, type Proposal, type ProposalKind, type ProposalStatus, type TrashItem, type Work } from './types';
 import { KIND_LABEL } from './types';
 import type { Manuscript } from './types';
-import { addVersionInTx, slot } from './official';
+import { DRAFT_NOT_OFFICIAL, addVersionInTx, slot } from './official';
+import { isDraftText } from '../lib/nameDraft';
 
 const MAX_PAGES = 200;
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -190,6 +191,7 @@ export async function addProposal(episodeId: string, input: NewProposal): Promis
     if (input.image && input.image.size > MAX_IMAGE_BYTES) throw new Error('画像が大きすぎます（20MBまで）。');
     if (input.image && !input.image.type.startsWith('image/')) throw new Error('画像ファイルを選んでください。');
   } else if (!input.content.trim()) throw new Error(`${KIND_LABEL[input.kind]}の本文を貼り付けてください。`);
+  if (isDraftText(input.content ?? '')) throw new Error('これはコマ割りの下書き（JSON）なので、案にはできません。振り分け窓口に入れて使ってください。');
   // 画像は保存の前に元のデータに直す（トランザクションの中では待てないので、ここで）
   const image = input.image ? await toStoredImage(input.image) : undefined;
   // AIの返事を見出しごと貼ったときは、振り分けの見出し（--- workId / kind … ---）を本文から外す
@@ -243,6 +245,7 @@ export async function setProposalStatus(id: string, status: ProposalStatus): Pro
   const tx = d.transaction(['candidates', 'adoptions', 'episodes', 'manuscripts'], 'readwrite');
   const cur = (await tx.objectStore('candidates').get(id)) as Proposal | undefined;
   if (!cur) throw new Error('案が見つかりません。');
+  if (status === 'adopted' && hasTextVersions(cur.kind) && isDraftText(cur.content)) throw new Error(DRAFT_NOT_OFFICIAL);
   let previousId: string | null = null;
   if (status === 'adopted') {
     const siblings = (await tx.objectStore('candidates').index('episodeId').getAll(cur.episodeId)) as Proposal[];

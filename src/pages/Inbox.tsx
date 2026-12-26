@@ -624,7 +624,8 @@ function TargetModal({ item, works, episodes, onClose, onSaved }: { item: InboxI
           className="btn primary"
           onClick={async () => {
             const r = await setInboxTarget(item.id, { workId: v.workId || undefined, episodeId: v.episodeId || undefined, page: v.page ? Number(v.page) : null, kind: v.kind || null });
-            toast(r.problems.length ? `まだ確認が必要です：${r.problems[0]}。${problemFix(r.problems[0])}` : '振り分け先を決めました', r.problems.length ? 'error' : 'ok');
+            const draft = v.kind !== 'namedraft' && r.kind === 'namedraft' ? '中身がコマ割りの下書きなので、「コマ割りの下書き」として入れました（案にはなりません）。' : '';
+            toast(r.problems.length ? `${draft}まだ確認が必要です：${r.problems[0]}。${problemFix(r.problems[0])}` : draft || '振り分け先を決めました', r.problems.length || draft ? 'error' : 'ok');
             onSaved();
           }}
         >

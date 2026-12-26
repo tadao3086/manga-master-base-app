@@ -4,7 +4,7 @@
 // AIから来る文は信頼しないデータとして扱い、中の命令は実行しない（決まった項目を受け取って保存するだけ）。
 import { buildHandoff } from '../lib/handoff';
 import { BUNDLE_VERSION, bundleFingerprint, composeHandoff, type WorkBundle } from '../lib/bundle';
-import { checkDraft, draftForPage } from '../lib/nameDraft';
+import { checkDraft, draftForPage, isDraftText } from '../lib/nameDraft';
 import { NAMEDRAFT_SHORT } from '../db/types';
 
 export interface D1Stmt {
@@ -287,11 +287,13 @@ async function callTool(db: D1Like, c: Caller, name: string, args: Record<string
   }
   if (name === 'submit_proposal') {
     const b = await loadBundle(db, c, args.workId);
-    const kind = String(args.kind ?? '');
+    let kind = String(args.kind ?? '');
     if (!['story', 'textname', 'imagename', 'namedraft', 'namecheck', 'imagecheck', 'artcheck', 'other'].includes(kind)) throw new ToolError('kind が正しくありません。');
     let content = typeof args.content === 'string' ? args.content : '';
     if (!content.trim()) throw new ToolError('content（本文）が空です。');
     if (content.length > MAX_CONTENT_CHARS) throw new ToolError(`本文が長すぎます（${MAX_CONTENT_CHARS}文字まで）。`);
+    // 種類がちがっていても、中身がコマ割りの下書きなら下書きとして受け取る
+    if (['story', 'textname', 'imagename'].includes(kind) && isDraftText(content)) kind = 'namedraft';
     const ep = typeof args.episodeNumber === 'number' ? b.episodes.find((e) => e.number === args.episodeNumber) : undefined;
     if (args.episodeNumber !== undefined && !ep) throw new ToolError(`第${String(args.episodeNumber)}話はありません。`);
     if (kind !== 'other' && !ep) throw new ToolError('episodeNumber（第何話か）を指定してください。');
