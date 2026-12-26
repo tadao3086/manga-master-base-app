@@ -16,8 +16,8 @@ import { makeZip } from '../src/lib/zipwrite';
 import { listEntries, readText } from '../src/lib/zipread';
 import { addMaterial as addMat } from '../src/db/library';
 import { trashInboxItem } from '../src/db/inbox';
-import { createRequest, currentText, gatherHandoff, getRequest, listRequests, markSent, refStatus, refVersionsOf, requestOutcomes, trashRequest, updateRequest } from '../src/db/requests';
-import { buildHandoff, findSecrets } from '../src/lib/handoff';
+import { createRequest, currentText, gatherHandoff, getRequest, leftNames, listRequests, markSent, refStatus, refVersionsOf, requestOutcomes, trashRequest, updateRequest } from '../src/db/requests';
+import { buildHandoff, findLeftNames, findSecrets } from '../src/lib/handoff';
 import { checkWork } from '../src/db/check';
 import { buildBundle } from '../src/db/bundle';
 import { composeHandoff, gazeGuide } from '../src/lib/bundle';
@@ -1142,7 +1142,8 @@ await t('制作依頼：頼む内容ごとに正式版・キャラ設定・ル�
   assert.deepEqual(h.memories.map((m) => m.title), ['承認済みの記憶'], '承認済みだけ');
   assert.deepEqual(h.decisions.decided.map((x) => x.text), ['舞台は小学校'], '別の話だけの決定は入れない');
   assert.equal(h.foreshadows[0].title, '古い写真');
-  let text = currentText(r, h);
+  const allCast = Object.fromEntries(h.cast.map((c) => [`cast:${c.key}`, true])); // 登場キャラを選ぶ
+  let text = currentText(await updateRequest(r.id, { sections: allCast }), h);
   for (const want of ['## 頼みたいこと', '友情のテーマ', '第2話の筋', 'テスト花子', '1ページ5コマまで', '古い写真', '主人公は転校生', '舞台は小学校（理由：読者層）', '魔法の設定', `requestId: ${r.id}`, `workId: ${w.id}`, `episodeId: ${ep2.id}`, 'page: 2', 'kind: textname'])
     assert.ok(text.includes(want), want);
   assert.ok(!text.includes('まだ使わない内容') && !text.includes('ていねい語') && !text.includes('8ページ以内'));
@@ -1154,7 +1155,7 @@ await t('制作依頼：頼む内容ごとに正式版・キャラ設定・ル�
   assert.ok(!text.includes('古い写真') && !text.includes('友情のテーマ'), '外した項目は入らない');
   // 画像ネームは最初から絞る（正式版・キャラ・ルールだけ）
   const ri = await createRequest({ workId: w.id, episodeId: ep2.id, page: 1, purpose: 'imagename' });
-  const ti = buildHandoff(await gatherHandoff(ri), ri.sections);
+  const ti = buildHandoff(await gatherHandoff(ri), { ...ri.sections, ...allCast });
   assert.ok(ti.includes('1ページ目のネーム') && ti.includes('テスト花子') && !ti.includes('主人公は転校生'));
   // コマ割りの決まり：テキストネーム・画像ネームには最初から入り、頼み事に合うものだけ。ストーリーには入らない
   assert.ok(text.includes('## コマ割りの決まり') && text.includes('一つのコマで最初に見せたいものを一つに絞る') && text.includes('狙い：'), 'テキストネームに決まりと狙いの行');
@@ -1330,7 +1331,8 @@ await t('総点検：AIを3つ乗り換えても、引き継ぎ資料だけで�
   // 1) ChatGPT にストーリーを頼む → 採用
   const r1 = await createRequest({ workId: w.id, episodeId: ep.id, purpose: 'story', ai: 'ChatGPT' });
   const h1 = await gatherHandoff(r1);
-  const t1 = buildHandoff(h1, r1.sections);
+  const allCast = Object.fromEntries(h1.cast.map((c) => [`cast:${c.key}`, true])); // 登場キャラを選ぶ
+  const t1 = buildHandoff(h1, { ...r1.sections, ...allCast });
   assert.ok(t1.includes('テスト花子') && t1.includes('〜だもん'), '最初の依頼にもキャラとルール');
   await markSent(r1.id, t1, refVersionsOf(h1));
   const [i1] = await ingest(answer(h1, 'ChatGPT', '花子が古い写真を見つける話。最後に写真の人物が祖母と分かる'));
@@ -1348,7 +1350,7 @@ await t('総点検：AIを3つ乗り換えても、引き継ぎ資料だけで�
   // 2) Claude に1ページ目のテキストネームを頼む（ChatGPT の会話は見ていない）
   const r2 = await createRequest({ workId: w.id, episodeId: ep.id, page: 1, purpose: 'textname', ai: 'Claude' });
   const h2 = await gatherHandoff(r2);
-  const t2 = buildHandoff(h2, r2.sections);
+  const t2 = buildHandoff(h2, { ...r2.sections, ...allCast });
   for (const want of ['花子が古い写真を見つける話', '写真の人物は祖母（理由：最終話につなげる）', '写真が動き出す', '1ページ目で写真を拾い', 'テスト花子', '〜だもん', 'page: 1', 'kind: textname'])
     assert.ok(t2.includes(want), `Claude への資料に「${want}」`);
   for (const ng of ['宇宙人の話', '写真が燃える']) assert.ok(!t2.includes(ng), `採用していない案・未承認の記憶「${ng}」は渡さない`);
@@ -2416,6 +2418,98 @@ await t('依頼文（0.62.2）：どの種類の依頼にも、特定の作品�
     }
   }
   await trashWork(w.id);
+});
+
+// ---------- 登場キャラと正式版を1つずつ選ぶ（0.64.0） ----------
+await t('依頼文：登場キャラは選んだ人だけ・正式版は別々に外せる・選んでいない名前が本文に残れば知らせる', async () => {
+  const snap = await parseCharacterBaseZip(fx('cb-ok.zip'));
+  await saveSnapshot(snap).catch(() => {});
+  const w = await createWork('選ぶテスト（架空）');
+  const ep = await createEpisode(w.id, { pageCount: 2 });
+  await addCharRef(w.id, null, snap, { characterId: 'c_test1' });
+  await addCharRef(w.id, null, snap, { characterId: 'c_test2' });
+  const [a, b] = (await buildBundle(w.id)).cast;
+  assert.ok(a.name && b.name && a.name !== b.name);
+  for (const [kind, page, content] of [['story', null, '古い時計を直す話'], ['textname', 1, `${a.name}と${b.name}が歩く`], ['textname', 2, '時計が鳴る'], ['imagename', 2, '時計のアップ']] as const)
+    await setProposalStatus((await addProposal(ep.id, { kind, page, ai: 'Claude', content })).id, 'adopted');
+  const req = (purpose: RequestPurpose, page: number | null = null) => createRequest({ workId: w.id, episodeId: ep.id, page, purpose });
+  const make = async (r: Awaited<ReturnType<typeof req>>) => {
+    const h = await gatherHandoff(r);
+    return { h, text: currentText(r, h), left: leftNames(r, h) };
+  };
+
+  // だれも選ばない：名前は前のページの本文にだけ残り、それを知らせる
+  let r = await req('textname', 2);
+  let m = await make(r);
+  assert.ok(!m.text.includes('## 登場キャラ') && !m.text.includes('「登場キャラ」'), '欄も、欄を指す案内もない');
+  assert.deepEqual(m.left, [a, b].map((c) => ({ name: c.name, places: ['前のページのテキストネーム'] })));
+  // 前のページを外す：どちらの名前も入らず、お知らせも消える。ストーリーといまのページは残る
+  r = await updateRequest(r.id, { sections: { 'official:prev': false } });
+  m = await make(r);
+  assert.ok(!m.text.includes(a.name) && !m.text.includes(b.name) && !m.left.length);
+  assert.ok(m.text.includes('古い時計を直す話') && m.text.includes('時計が鳴る'));
+  assert.equal(refVersionsOf(m.h, r.sections).length, 2, '外した正式版は、見せた記録に残さない');
+  // 1人だけ選ぶ（前のページは外したまま）→ 選んだ人だけ
+  r = await updateRequest(r.id, { sections: { [`cast:${a.key}`]: true } });
+  m = await make(r);
+  assert.equal(r.sections['official:prev'], false, '前に押したレ点は残る');
+  assert.ok(m.text.includes(`### ${a.name}`) && !m.text.includes(b.name) && m.text.includes('「登場キャラ」の名前'));
+  // 前のページを戻す → 選んでいない人だけを知らせる
+  r = await updateRequest(r.id, { sections: { 'official:prev': true } });
+  m = await make(r);
+  assert.deepEqual(m.left, [{ name: b.name, places: ['前のページのテキストネーム'] }]);
+  // ストーリー・いまのページも別々に外せる
+  r = await updateRequest(r.id, { sections: { 'official:story': false, 'official:current': false } });
+  m = await make(r);
+  assert.ok(!m.text.includes('古い時計を直す話') && !m.text.includes('時計が鳴る') && m.text.includes('が歩く'));
+  // 手で直した全文は、レ点ではなく全文を見て知らせる
+  r = await updateRequest(r.id, { editedText: `${b.name}が笑う` });
+  assert.deepEqual((await make(r)).left, [{ name: b.name, places: ['手で直した全文'] }]);
+
+  // 頼む内容ごとの始まり
+  for (const [purpose, page] of [['story', null], ['textname', 2], ['imagename', 2], ['namedraft', null], ['free', null]] as const) {
+    const x = await make(await req(purpose, page));
+    assert.ok(!x.text.includes('## 登場キャラ') && !x.text.includes('登場キャラ'), `${purpose}：最初は1人も入らない`);
+  }
+  for (const purpose of ['namecheck', 'imagecheck', 'artcheck', 'check'] as const) {
+    const c = await req(purpose);
+    assert.ok((await make(c)).text.includes(`### ${a.name}`) && (await make(c)).text.includes(`### ${b.name}`), `${purpose}：最初から入る`);
+    const off = await make(await updateRequest(c.id, { sections: { [`cast:${b.key}`]: false } }));
+    assert.ok(off.text.includes(`### ${a.name}`) && !off.text.includes(`### ${b.name}`), `${purpose}：1人ずつ外せる`);
+  }
+
+  // 前の版で保存した依頼：レ点の記録がなければ今までどおり全員、外してあれば外れたまま。そこから1つずつ選べる
+  const h = await gatherHandoff(r);
+  const old = buildHandoff(h, {});
+  assert.ok(old.includes(`### ${a.name}`) && old.includes(`### ${b.name}`));
+  assert.ok(!buildHandoff(h, { cast: false, official: false }).match(/## (登場キャラ|正式版)/));
+  assert.ok(buildHandoff(h, { cast: false, [`cast:${b.key}`]: true }).includes(`### ${b.name}`));
+  // 直接連携（レ点の画面がない）は、登録したキャラを今までどおり渡す
+  const mcp = buildHandoff(composeHandoff(await buildBundle(w.id), { id: 'mcp_x', purpose: 'textname', episodeId: ep.id, page: 2, instruction: '', ruleChoice: {} }, 'mcp'), {});
+  assert.ok(mcp.includes(`### ${a.name}`) && mcp.includes(`### ${b.name}`));
+  await trashWork(w.id);
+});
+
+await t('名前のお知らせ：別の名前や単語の一部は数えない・全角と半角のちがいは同じとみなす', async () => {
+  const w = await createWork('名前テスト（架空）');
+  const ep = await createEpisode(w.id, { pageCount: 1 });
+  const h = await gatherHandoff(await createRequest({ workId: w.id, episodeId: ep.id, purpose: 'story' }));
+  const cast = ['花', '花子', 'Al'].map((name) => ({ key: name, name, role: '', note: '', variantName: null, worldName: null, settings: [] }));
+  const left = (instruction: string) => findLeftNames({ ...h, cast, instruction }, { cast: false, 'cast:花子': true }).map((x) => x.name);
+  assert.deepEqual(left('花子が also と言う'), []);
+  assert.deepEqual(left('花子と花が話す'), ['花']);
+  assert.deepEqual(left('ＡＬが来る'), ['Al']);
+  await trashWork(w.id);
+});
+
+await t('返事の見出し：「⸻」で始まり空の行で終わる形も取り除き、本文は消さない', async () => {
+  const head = '⸻\nschemaVersion: 1\nrequestId: req_x\nworkId: work_x\n作品: 架空の作品\nepisodeId: ep_x\n話: 1\npage: 2\nkind: textname\nsourceAI: ChatGPT';
+  assert.equal(stripReplyHeaders(`${head}\n\n1コマ目：夜の部屋\n\n⸻\n\n2コマ目`), '1コマ目：夜の部屋\n\n⸻\n\n2コマ目', '本文の区切りの線は残す');
+  assert.equal(stripReplyHeaders(head.replace('⸻\n', '⸻\n\n') + '\n\n本文'), '本文', '線の下に空の行があっても');
+  assert.equal(stripReplyHeaders(head.replace('⸻\n', '⸻ ') + '\n\n本文'), '本文', '線と最初の項目が同じ行でも');
+  assert.equal(stripReplyHeaders(`前の本文\n${head}\n\n後の本文`), '前の本文\n\n後の本文', '途中にはさまっていても');
+  assert.equal(stripReplyHeaders(`${head}\npage: 2ページ目の看板\nセリフ：やあ`), 'page: 2ページ目の看板\nセリフ：やあ', '空の行がなくても、本文は残す');
+  for (const body of ['⸻\n話：むかしの話\nタイトル：夜\n\n本文', '⸻\n場所：駅\nセリフ：やあ', '⸻', '⸻\n\n本文だけ']) assert.equal(stripReplyHeaders(body), body);
 });
 
 console.log(`\n${passed} 件成功${process.exitCode ? '（失敗あり）' : ''}`);

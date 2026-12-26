@@ -361,6 +361,33 @@ export function looksLikeRequestText(text: string): boolean {
   return /^#\s*制作依頼[:：]/.test(head) || head.includes('これは漫画制作の引き継ぎ資料です');
 }
 
+const RULE_LINE = /^\s*(?:⸻+|[-—–―─━]{2,}|—)\s*$/;
+
+/** 「⸻」などの線で始まり、空の行で終わる見出しなら、その次の行の番号を返す（見出しでなければ null）。
+ * 取り除くのは、項目名が分かる行だけ。同じ項目が2度目に出たら、そこからは本文とみなす */
+function skipRuledHeader(lines: string[], start: number): number | null {
+  // 「⸻ schemaVersion: 1」のように、線と最初の項目が同じ行のこともある
+  const joined = lines[start].match(/^\s*⸻+\s*(\S.*)$/);
+  if (!joined && !RULE_LINE.test(lines[start])) return null;
+  const seen = new Set<string>();
+  const take = (line: string): boolean => {
+    const m = line.match(HEADER_LINE);
+    const key = m && normKey(m[1]);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
+  let j = start + 1;
+  if (joined) {
+    if (!take(joined[1])) return null;
+  } else while (j < lines.length && !lines[j].trim()) j++;
+  while (j < lines.length && take(lines[j])) j++;
+  // 本文の「話：3」「タイトル：…」を見出しとまちがえないよう、アプリが付ける番号の項目があるときだけ
+  if (seen.size < 2 || !['schemaVersion', 'requestId', 'workId'].some((k) => seen.has(k))) return null;
+  if (j < lines.length && RULE_LINE.test(lines[j])) j++; // すぐ下に閉じの線があれば、それも見出し
+  return j;
+}
+
 /** 本文にまぎれた振り分けの見出し（--- schemaVersion / workId / kind … ---）を取り除く。
  * AIの返事を見出しごと貼ったときに、正式版や依頼文に見出しが混ざらないようにする */
 export function stripReplyHeaders(text: string): string {
@@ -385,8 +412,14 @@ export function stripReplyHeaders(text: string): string {
         continue;
       }
     }
+    const past = skipRuledHeader(lines, i);
+    if (past !== null) {
+      i = past - 1;
+      continue;
+    }
     // 1行につぶれた見出し（「— schemaVersion: 1 requestId: … kind: textname sourceAI: ChatGPT —」）
     if (/^\s*[-—–]{1,3}\s*schemaVersion\s*[:：].*(workId|kind)\s*[:：]/.test(lines[i])) continue;
+    if (/^\s*⸻+\s*schemaVersion\s*[:：].*(workId|kind)\s*[:：].*(sourceAI|kind)\s*[:：]\s*\S+\s*⸻?\s*$/.test(lines[i])) continue;
     out.push(lines[i]);
   }
   return out.join('\n').replace(/^\n+/, '');

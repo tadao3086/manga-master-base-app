@@ -394,7 +394,7 @@ export function draftGuide(): string {
   return [
     '## 画像ネームの設計メモの書き方（MANGA BLOCKINGで読み込めるファイルに変換されます）',
     '- 1つの設計メモ＝1話。JSON で、全ページ分を1つにまとめる。',
-    `- 形：{"format":"${DRAFT_FORMAT}","version":1,"aspect":"9:16","characters":[{"id":"A","name":"ハル","look":"見た目の目印"}],"pages":[{"page":1,"rows":[{"height":1.2,"panels":[{…コマ…}]}]}]}`,
+    `- 形：{"format":"${DRAFT_FORMAT}","version":1,"aspect":"9:16","characters":[{"id":"A","name":"キャラの名前","look":"見た目の目印"}],"pages":[{"page":1,"rows":[{"height":1.2,"panels":[{…コマ…}]}]}]}`,
     '- rows は上の段から順に。height は段の高さの比。panels は読む順（右から左）に並べ、width は幅の比。',
     '- コマ：{"note":"何を描くコマか","camera":"high など（任意）","bg":"speed（任意）","frame":"none（任意）","overflow":true（任意）,"figures":[…],"parts":[…],"bubbles":[…],"sfx":[…]}',
     `  - bg：コマの背景（任意）。${PANEL_BGS.map((b) => `${b.id}（${b.name}）`).join('、')}。frame:"none" は枠なしのコマ、overflow:true はぶち抜き（人物が枠からはみ出す）。`,

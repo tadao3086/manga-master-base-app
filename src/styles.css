@@ -900,6 +900,12 @@ select.input { appearance: auto; background: #fff; }
 .handoff { max-height: 55vh; overflow: auto; font-size: 12px; }
 .sec-list { list-style: none; margin: 0; padding: 0; }
 .sec-list .check { margin: 0; }
+.sec-list .check span { min-width: 0; overflow-wrap: anywhere; }
+.sec-head { margin: 8px 0 0; }
+.sec-sub { list-style: none; margin: 0 0 6px 4px; padding: 0 0 0 12px; border-left: 2px solid var(--soft); }
+.sec-note { margin: 8px 0; padding: 8px 12px; border: 2px solid #b58900; border-radius: 12px; background: #fff3c4; color: #5a4400; font-size: 14px; }
+.sec-note p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.sec-note p:last-child { margin-bottom: 0; }
 .danger-text { color: var(--danger, #c0392b); }
 .check input { flex-shrink: 0; }
 .prop-origin { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 2px 0 4px; }
