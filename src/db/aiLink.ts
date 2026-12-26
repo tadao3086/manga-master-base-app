@@ -112,7 +112,7 @@ export async function pullAiInbox(): Promise<{ got: number; failed: number }> {
   let failed = 0;
   for (const x of items) {
     try {
-      await ingest(serverItemToText(x), { fileName: `AIから直接（${x.ai}）` });
+      await ingest(serverItemToText(x), { fileName: `AIから直接（${x.ai}）`, single: true });
       done.push(x.id);
     } catch {
       failed++;

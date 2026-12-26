@@ -181,12 +181,81 @@ export function checkDraft(raw: unknown): { draft: NameDraft; problems: string[]
   return { draft: d, problems };
 }
 
+const QUOTE = /["“”„‟＂]/;
+
+/**
+ * from の「{」から、対になる「}」までを切り出す（文字列の中のかっこは数えない）。
+ * smart のときは、“ ” に変わった引用符を " に直しながら切り出す。直すのは項目名・値を囲む引用符だけで、
+ * 囲みの中（セリフなど）の “ ” はそのまま残す。形が決めきれないものは直さない（あとの JSON.parse で落ちる）
+ */
+function cutObject(s: string, from: number, smart: boolean): { text: string; end: number } | null {
+  let out = '';
+  let depth = 0;
+  let i = from;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '"' || (smart && QUOTE.test(c))) {
+      out += '"';
+      for (i++; ; i++) {
+        if (i >= s.length) return null;
+        const d = s[i];
+        if (d === '\\') {
+          const e = s[++i] ?? '';
+          out += c !== '"' && QUOTE.test(e) ? '\\"' : d + e;
+        } else if (c === '"' ? d === '"' : QUOTE.test(d) && /^\s*(?:[,:}\]]|$)/.test(s.slice(i + 1, i + 200))) break;
+        else out += d === '"' ? '\\"' : d;
+      }
+      out += '"';
+    } else {
+      if (c === '{') depth++;
+      if (c === '}') depth--;
+      out += smart && /\s/.test(c) ? ' ' : c;
+      if (depth === 0) return { text: out, end: i + 1 };
+    }
+    i++;
+  }
+  return null;
+}
+
+/** 説明文の中から、設計メモの JSON を探す */
+function findDrafts(s: string, smart: boolean): unknown[] {
+  const found: unknown[] = [];
+  let tries = 0;
+  for (let i = s.indexOf('{'); i >= 0 && tries < 50; ) {
+    const cut = cutObject(s, i, smart);
+    let end = i + 1;
+    if (cut) {
+      try {
+        const v = JSON.parse(cut.text) as { format?: unknown; pages?: unknown };
+        if (v.format === DRAFT_FORMAT || Array.isArray(v.pages)) {
+          found.push(v);
+          end = cut.end;
+        }
+      } catch {
+        /* 設計メモではない。次の「{」へ */
+      }
+    }
+    if (end === i + 1) tries++;
+    i = s.indexOf('{', end);
+  }
+  return found;
+}
+
 function safeParse(s: string, problems: string[]): unknown {
   // ```json … ``` で囲まれていても読めるようにする
   const body = s.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try {
     return JSON.parse(body);
   } catch {
+    // 前後に説明文が付いたもの → 引用符が “ ” に変わったもの、の順に試す
+    for (const smart of [false, true]) {
+      const found = findDrafts(s, smart);
+      if (new Set(found.map((x) => JSON.stringify(x))).size > 1) {
+        problems.push('設計メモの JSON が2つ以上あります。1つにまとめてください。');
+        return null;
+      }
+      if (found.length) return found[0];
+    }
     problems.push('設計メモが JSON の形になっていません。');
     return null;
   }

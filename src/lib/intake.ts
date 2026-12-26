@@ -10,6 +10,7 @@
 //   sourceAI: Claude
 //   ---
 //   本文…
+// 画面からコピーして --- が「⸻」や長い横線に変わったもの、閉じの線や改行が消えたものも読む（readLooseHeader）。
 // JSON の場合は {…} か [{…}, …] で、同じ名前の項目と content（本文）を入れる。
 import type { InboxKind } from '../db/types';
 
@@ -111,8 +112,216 @@ function pickLists(body: string) {
 
 const HEADER_LINE = /^\s*([^:：\n]{1,30})\s*[:：]\s*(.*)$/;
 
-/** 文（またはファイル）から、届いたものを1件以上取り出す */
-export function parseIncoming(text: string, fileName?: string | null): ParsedItem[] {
+// ---------- 見出しを読む（取り込みと、本文に残った見出しの取り除きで、同じものを使う） ----------
+// ChatGPT などの画面からコピーすると、--- が「⸻」や長い横線に変わったり、閉じの線や改行が消えたりする。
+// 線の種類には頼らず、アプリが付ける番号の項目（schemaVersion・requestId・workId）があるかで見出しを見分ける。
+const DASH = '[-‐‑‒–—―−─━－⸺⸻]';
+const RULE_LINE = new RegExp(`^\\s*(?:[—―─━⸺⸻]|${DASH}(?:[ \\t]*${DASH})+|[*_]{3,})\\s*$`);
+/** 線と最初の項目が同じ行（「⸻ schemaVersion: 1」） */
+const RULE_JOINED = new RegExp(`^\\s*${DASH}+\\s*(\\S.*)$`);
+/** 最後の項目と閉じの線が同じ行（「sourceAI: ChatGPT ⸻」）。線の後ろに本文が続くこともある */
+const RULE_TAIL = new RegExp(`^(.*?)(?:\\s*[⸺⸻]+|\\s+${DASH}+)(?:\\s+(.*))?$`);
+const ID_KEYS = ['schemaVersion', 'requestId', 'workId'];
+/** アプリの見出しにしか出ない書き方の項目。「話」「タイトル」などは本文にも出るので入れない */
+const STRONG_KEY = /^(schemaVersion|requestId|workId|episodeId|page|kind|baseVersionId|createdAt|sourceAI)$/i;
+const KEY_TOKEN = /(?:^|\s)(schemaVersion|requestId|依頼ID|workId|作品ID|作品名|作品|episodeId|話ID|話数|話|page|ページ|kind|種類|baseVersionId|参照版|createdAt|sourceAI|依頼先|title|タイトル)\s*[:：]\s*/gi;
+
+interface Pair {
+  key: string;
+  value: string;
+  strong: boolean;
+}
+interface HeaderLine {
+  pairs: Pair[];
+  /** 同じ行に続いていた本文 */
+  rest: string;
+  /** 同じ行に閉じの線があった */
+  closed: boolean;
+}
+interface Header {
+  declared: Record<string, string>;
+  known: number;
+  rest: string;
+  /** 見出しの次の行の番号 */
+  next: number;
+}
+
+const isStrong = (name: string, value: string) => STRONG_KEY.test(name.trim()) && (!/^page$/i.test(name.trim()) || toNumber(value) !== null);
+
+/** 1行につぶれた見出しの、最後の項目の値と、その後ろに続く本文を分ける */
+function splitLastValue(key: string, v: string): { value: string; rest: string; closed: boolean } {
+  const tail = v.match(RULE_TAIL);
+  if (tail) return { value: tail[1].trim(), rest: (tail[2] ?? '').trim(), closed: true };
+  let value = v;
+  if (key === 'ai') value = v.match(/^(?:[A-Za-z0-9.()_+/-]+(?:\s+[A-Za-z0-9.()_+/-]+)*(?=\s|$)|\S+)/)?.[0] ?? v;
+  else if (key === 'kind' && !normKind(v) && normKind(v.split(/\s/)[0])) value = v.split(/\s/)[0];
+  return { value, rest: v.slice(value.length).trim(), closed: false };
+}
+
+/** 見出しの1行を読む。知っている項目で始まらなければ null。1行に何項目もつぶれていれば、項目ごとに分ける（split が false なら分けない） */
+function readHeaderLine(line: string, split = true): HeaderLine | null {
+  const s = line.replace(/^\s*#{1,6}\s+/, '').trim();
+  const m = s.match(HEADER_LINE);
+  const first = m && normKey(m[1]);
+  if (!first) return null;
+  const used = new Set<string>();
+  const tokens = [...s.matchAll(KEY_TOKEN)].filter((t) => {
+    const k = normKey(t[1])!;
+    return !used.has(k) && !!used.add(k);
+  });
+  // ふつうの行（1項目）。作品名などに「話：」が入っていても、そこでは分けない
+  if (!split || tokens.length < 2 || tokens[0].index !== 0 || !tokens.slice(1).some((t) => STRONG_KEY.test(t[1]))) {
+    const value = m![2].trim();
+    const strong = isStrong(m![1], value.split(/\s/)[0]);
+    const tail = strong ? value.match(RULE_TAIL) : null;
+    if (tail) return { pairs: [{ key: first, value: tail[1].trim(), strong }], rest: (tail[2] ?? '').trim(), closed: true };
+    return { pairs: [{ key: first, value, strong: isStrong(m![1], value) }], rest: '', closed: false };
+  }
+  let last = { value: '', rest: '', closed: false };
+  const pairs = tokens.map((t, i) => {
+    const key = normKey(t[1])!;
+    const raw = s.slice(t.index! + t[0].length, tokens[i + 1]?.index).trim();
+    if (i === tokens.length - 1) last = splitLastValue(key, raw);
+    const value = i === tokens.length - 1 ? last.value : raw;
+    return { key, value, strong: isStrong(t[1], value) };
+  });
+  return { pairs, rest: last.rest, closed: last.closed };
+}
+
+/** この線のすぐ下から、次の見出しが始まるか（始まるなら、閉じの線ではない） */
+function opensHeader(lines: string[], i: number): boolean {
+  let j = i + 1;
+  while (j < lines.length && !lines[j].trim()) j++;
+  return j < lines.length && ID_KEYS.includes(readHeaderLine(lines[j])?.pairs[0].key ?? '');
+}
+
+/** 「---」で囲んだ見出し（もとからの形）。閉じの --- までがすべて「項目: 値」で、分かる項目が min 個以上あるもの */
+function readFencedHeader(lines: string[], i: number, min: number): Header | null {
+  if (lines[i].trim() !== '---') return null;
+  const declared: Record<string, string> = {};
+  let known = 0;
+  let hasId = false;
+  let blankAfterAi = false;
+  let j = i + 1;
+  // 中身が schemaVersion で始まる1行だけなら、1行につぶれた見出し
+  const crushed = /^\s*schemaVersion\s*[:：]/i.test(lines[i + 1] ?? '') && lines[i + 2]?.trim() === '---';
+  for (; j < lines.length && lines[j].trim() !== '---'; j++) {
+    if (!lines[j].trim()) {
+      blankAfterAi ||= !!declared.ai;
+      continue;
+    }
+    if (!HEADER_LINE.test(lines[j])) return null;
+    const h = readHeaderLine(lines[j], crushed);
+    if (!h) {
+      if (hasId && blankAfterAi) return null; // sourceAI と空の行の後の「セリフ：…」は本文。閉じの線が無く、本文の --- だった
+      continue;
+    }
+    if (h.rest || h.closed) return null;
+    for (const p of h.pairs) {
+      known++;
+      if (ID_KEYS.includes(p.key)) hasId = true;
+      if (p.value) declared[p.key] = p.value;
+    }
+  }
+  if (j >= lines.length || known < min) return null;
+  return { declared, known, rest: '', next: j + 1 };
+}
+
+/** 線の形が変わった見出し。閉じの線が無い・線の前後に空の行がある・線と項目が同じ行・1行につぶれた形も読む。
+ * 本文の「話：3」「タイトル：…」を巻きこまないよう、取るのは分かる項目だけで、同じ項目が2度目に出たらそこからは本文 */
+function readLooseHeader(lines: string[], i: number): Header | null {
+  let j = i;
+  let firstLine = lines[i];
+  let ruled = true;
+  if (RULE_LINE.test(lines[i])) {
+    j = i + 1;
+    while (j < lines.length && !lines[j].trim()) j++;
+    if (j >= lines.length) return null;
+    firstLine = lines[j];
+  } else {
+    const joined = lines[i].match(RULE_JOINED);
+    if (joined) firstLine = joined[1];
+    else {
+      // 始まりの線まで消えた形。段落の先頭が schemaVersion のときだけ
+      if (!/^\s*(?:#{1,6}\s+)?schemaVersion\s*[:：]/i.test(lines[i]) || (i > 0 && lines[i - 1].trim() && !/^\s*```/.test(lines[i - 1]))) return null;
+      ruled = false;
+    }
+  }
+  const taken: HeaderLine[] = [];
+  const seen = new Set<string>();
+  const read = (k: number): HeaderLine | null => {
+    const line = k === j ? firstLine : lines[k];
+    for (const split of [true, false]) {
+      const h = readHeaderLine(line, split);
+      if (h && !h.pairs.some((p) => seen.has(p.key))) return h;
+    }
+    return null;
+  };
+  const take = (h: HeaderLine) => {
+    taken.push(h);
+    for (const p of h.pairs) seen.add(p.key);
+  };
+  const last = () => taken[taken.length - 1];
+  const done = () => !!last() && (last().closed || !!last().rest);
+  // まず、続いている行を取る
+  let end = j;
+  while (end < lines.length && !done()) {
+    const h = read(end);
+    if (!h) break;
+    take(h);
+    end++;
+  }
+  if (!taken.length) return null;
+  if (!done()) {
+    if (!(end < lines.length && RULE_LINE.test(lines[end]))) {
+      // 閉じの線が無いとき：見出しの最後（sourceAI）より後の「タイトル：…」などは本文
+      const ai = taken.findIndex((h) => h.pairs.some((p) => p.key === 'ai'));
+      while (ai >= 0 && taken.length - 1 > ai && !last().pairs.some((p) => p.strong)) {
+        for (const p of taken.pop()!.pairs) seen.delete(p.key);
+        end--;
+      }
+    }
+    // 空の行や知らない項目をはさんで見出しが続いているときは、アプリの見出しにしか出ない項目があるところまで
+    let wait: HeaderLine[] = [];
+    let blank = false;
+    for (let k = end; k < lines.length && !done() && !RULE_LINE.test(lines[k]); k++) {
+      if (!lines[k].trim()) {
+        blank = true;
+        continue;
+      }
+      const h = read(k);
+      if (!h) {
+        if (blank || seen.has('ai') || readHeaderLine(lines[k]) || !HEADER_LINE.test(lines[k])) break;
+        continue;
+      }
+      if (h.pairs.some((p) => wait.some((w) => w.pairs.some((q) => q.key === p.key)))) break;
+      wait.push(h);
+      if (h.pairs.some((p) => p.strong)) {
+        wait.forEach(take);
+        wait = [];
+        end = k + 1;
+      } else if (seen.has('ai')) break;
+    }
+  }
+  if (seen.size < 2 || !ID_KEYS.some((k) => seen.has(k))) return null;
+  if (!ruled && (seen.size < 3 || !(seen.has('requestId') || seen.has('workId')))) return null;
+  if (!done()) {
+    let k = end;
+    while (k < lines.length && !lines[k].trim()) k++;
+    if (k < lines.length && RULE_LINE.test(lines[k]) && !opensHeader(lines, k)) end = k + 1; // 閉じの線
+  }
+  const declared: Record<string, string> = {};
+  for (const h of taken) for (const p of h.pairs) if (p.value) declared[p.key] = p.value;
+  return { declared, known: seen.size, rest: last().rest, next: end };
+}
+
+/** i 行目から始まる見出しを読む（見出しでなければ null） */
+function readHeader(lines: string[], i: number, min = 1): Header | null {
+  return readFencedHeader(lines, i, min) ?? readLooseHeader(lines, i);
+}
+
+/** 文（またはファイル）から、届いたものを1件以上取り出す。single のときは、最初の見出しだけを読み、残りは全部その本文にする */
+export function parseIncoming(text: string, fileName?: string | null, opts: { single?: boolean } = {}): ParsedItem[] {
   const src = text.replace(/\r\n?/g, '\n').replace(/^﻿/, '');
   const trimmed = src.trim();
   if (!trimmed) return [];
@@ -120,56 +329,29 @@ export function parseIncoming(text: string, fileName?: string | null): ParsedIte
     const json = tryJson(trimmed);
     if (json) return json;
   }
-  // 見出し（--- で囲む）ごとに分ける
+  // 見出しごとに分ける
   const lines = src.split('\n');
-  const starts: number[] = [];
+  const heads: (Header & { start: number })[] = [];
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() !== '---') continue;
-    // 閉じの --- までがすべて「項目: 値」で、1つ以上が分かる項目なら見出し
-    let j = i + 1;
-    let known = 0;
-    let okBlock = true;
-    while (j < lines.length && lines[j].trim() !== '---') {
-      const m = lines[j].match(HEADER_LINE);
-      if (lines[j].trim() === '') {
-        j++;
-        continue;
-      }
-      if (!m) {
-        okBlock = false;
-        break;
-      }
-      if (normKey(m[1])) known++;
-      j++;
-    }
-    if (okBlock && j < lines.length && known > 0) {
-      starts.push(i);
-      i = j;
-    }
+    const h = readHeader(lines, i);
+    if (!h) continue;
+    heads.push({ ...h, start: i });
+    if (opts.single) break;
+    i = h.next - 1;
   }
-  if (starts.length === 0) return [makeItem(trimmed, trimmed, {})];
+  if (heads.length === 0) return [makeItem(trimmed, trimmed, {})];
   const items: ParsedItem[] = [];
   // 最初の見出しより前に文があれば、それも1件（振り分け先なし）として残す
-  const before = lines.slice(0, starts[0]).join('\n').trim();
-  if (before) items.push(makeItem(before, before, {}));
-  for (let k = 0; k < starts.length; k++) {
-    const s = starts[k];
-    let e = s + 1;
-    while (lines[e].trim() !== '---') e++;
-    const declared: Record<string, string> = {};
-    for (const l of lines.slice(s + 1, e)) {
-      const m = l.match(HEADER_LINE);
-      const key = m && normKey(m[1]);
-      if (key && m![2].trim()) declared[key] = m![2].trim();
-    }
-    const end = k + 1 < starts.length ? starts[k + 1] : lines.length;
-    const raw = lines.slice(s, end).join('\n').trim();
-    const body = lines
-      .slice(e + 1, end)
-      .join('\n')
-      .trim();
-    items.push(makeItem(raw, body, declared));
-  }
+  const before = lines.slice(0, heads[0].start).join('\n').trim();
+  const fenced = /^```[\w-]*$/.test(before); // 返事の全体が ``` で囲まれていた
+  if (before && !fenced) items.push(makeItem(before, before, {}));
+  heads.forEach((h, k) => {
+    const end = heads[k + 1]?.start ?? lines.length;
+    const raw = lines.slice(k === 0 && fenced ? 0 : h.start, end).join('\n').trim();
+    let body = [...(h.rest ? [h.rest] : []), ...lines.slice(h.next, end)].join('\n').trim();
+    if (fenced && k === heads.length - 1 && (body.match(/^```/gm)?.length ?? 0) % 2) body = body.replace(/\n?```$/, '').trim();
+    items.push(makeItem(raw, body, h.declared));
+  });
   return items;
 }
 
@@ -194,7 +376,9 @@ function tryJson(text: string): ParsedItem[] | null {
       const key = normKey(k);
       if (key && (typeof val === 'string' || typeof val === 'number') && String(val).trim()) declared[key] = String(val).trim();
     }
-    const body = String(r.content ?? r.body ?? r.text ?? r.本文 ?? '').trim();
+    // コマ割りの下書き（設計メモ）の JSON だけが届いたときは、その JSON が本文
+    const draft = r.format === 'mmb-name-draft' && Array.isArray(r.pages) ? JSON.stringify(o, null, 2) : '';
+    const body = String(r.content ?? r.body ?? r.text ?? r.本文 ?? draft).trim();
     const arr = (x: unknown) => (Array.isArray(x) ? x.map((y) => String(y).trim()).filter(Boolean) : []);
     const lists = pickLists(body);
     out.push({
@@ -366,66 +550,19 @@ export function looksLikeRequestText(text: string): boolean {
   return /^#\s*制作依頼[:：]/.test(head) || head.includes('これは漫画制作の引き継ぎ資料です');
 }
 
-const RULE_LINE = /^\s*(?:⸻+|[-—–―─━]{2,}|—)\s*$/;
-
-/** 「⸻」などの線で始まり、空の行で終わる見出しなら、その次の行の番号を返す（見出しでなければ null）。
- * 取り除くのは、項目名が分かる行だけ。同じ項目が2度目に出たら、そこからは本文とみなす */
-function skipRuledHeader(lines: string[], start: number): number | null {
-  // 「⸻ schemaVersion: 1」のように、線と最初の項目が同じ行のこともある
-  const joined = lines[start].match(/^\s*⸻+\s*(\S.*)$/);
-  if (!joined && !RULE_LINE.test(lines[start])) return null;
-  const seen = new Set<string>();
-  const take = (line: string): boolean => {
-    const m = line.match(HEADER_LINE);
-    const key = m && normKey(m[1]);
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  };
-  let j = start + 1;
-  if (joined) {
-    if (!take(joined[1])) return null;
-  } else while (j < lines.length && !lines[j].trim()) j++;
-  while (j < lines.length && take(lines[j])) j++;
-  // 本文の「話：3」「タイトル：…」を見出しとまちがえないよう、アプリが付ける番号の項目があるときだけ
-  if (seen.size < 2 || !['schemaVersion', 'requestId', 'workId'].some((k) => seen.has(k))) return null;
-  if (j < lines.length && RULE_LINE.test(lines[j])) j++; // すぐ下に閉じの線があれば、それも見出し
-  return j;
-}
-
 /** 本文にまぎれた振り分けの見出し（--- schemaVersion / workId / kind … ---）を取り除く。
  * AIの返事を見出しごと貼ったときに、正式版や依頼文に見出しが混ざらないようにする */
 export function stripReplyHeaders(text: string): string {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() === '---') {
-      let j = i + 1;
-      let ok = true;
-      let known = 0;
-      while (j < lines.length && lines[j].trim() !== '---') {
-        const m = lines[j].match(HEADER_LINE);
-        if (lines[j].trim() && !m) {
-          ok = false;
-          break;
-        }
-        if (m && normKey(m[1])) known++;
-        j++;
-      }
-      if (ok && j < lines.length && known >= 2) {
-        i = j;
-        continue;
-      }
-    }
-    const past = skipRuledHeader(lines, i);
-    if (past !== null) {
-      i = past - 1;
+    const h = readHeader(lines, i, 2);
+    if (!h) {
+      out.push(lines[i]);
       continue;
     }
-    // 1行につぶれた見出し（「— schemaVersion: 1 requestId: … kind: textname sourceAI: ChatGPT —」）
-    if (/^\s*[-—–]{1,3}\s*schemaVersion\s*[:：].*(workId|kind)\s*[:：]/.test(lines[i])) continue;
-    if (/^\s*⸻+\s*schemaVersion\s*[:：].*(workId|kind)\s*[:：].*(sourceAI|kind)\s*[:：]\s*\S+\s*⸻?\s*$/.test(lines[i])) continue;
-    out.push(lines[i]);
+    if (h.rest) out.push(h.rest);
+    i = h.next - 1;
   }
   return out.join('\n').replace(/^\n+/, '');
 }
