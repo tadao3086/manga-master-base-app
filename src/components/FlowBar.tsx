@@ -1,6 +1,6 @@
 // ============================================================
 // マンガづくりの工程（0.44.0。0.54.0 で「流れ」→「工程」に改名、3アプリそろえて）：3アプリ共通の5段の帯と「今ここ」（MANGA BLOCKING 1.22.0 と同じ）
-//  ①キャラ（CHARACTER BASE）→ ②話・文字（MANGA MASTER BASE）→ ③画像ネーム（MANGA BLOCKING）
+//  ①キャラ（CHARACTER BASE）→ ②話・文字（MANGA MASTER BASE）→ ③コマ割り（MANGA BLOCKING）
 //  → ④作画（外のAI）→ ⑤検収・採用（MANGA MASTER BASE）
 // iPhone ではホーム画面アプリどうしをリンクで開くと Safari で開き、保存場所が別なので作品が見えない。
 // そのため、ほかの段は押してもリンクで開かず「ホーム画面の〇〇を開いてください」と案内するだけにする（2026-12-10 本人と決定）。
@@ -22,7 +22,7 @@ export interface FlowStep {
 export const FLOW_STEPS: FlowStep[] = [
   { no: 1, name: 'キャラ', label: 'キャラ', app: 'CHARA', home: 'CHARA BASE', what: 'キャラの設定を決めて、「キャラをコピー」で渡します' },
   { no: 2, name: '話・文字', label: '話・文字', app: 'MMB', home: 'M.M.BASE', what: 'ストーリーとテキストネームを作ります' },
-  { no: 3, name: '画像ネーム', label: '画像\nネーム', app: 'BLOCKING', home: 'M.BLOCKING', what: 'コマ割り・人物・吹き出しで画像ネームを作ります' },
+  { no: 3, name: 'コマ割り', label: 'コマ\n割り', app: 'BLOCKING', home: 'M.BLOCKING', what: 'コマを割り、棒人間と吹き出しを置いて、画像ネームを作ります。1ページずつでも進められます' },
   { no: 4, name: '作画', label: '作画', app: '外のAI', home: null, what: 'ChatGPT や Gemini に、書き出した資料を渡して描いてもらいます' },
   { no: 5, name: '検収・採用', label: '検収\n採用', app: 'MMB', home: 'M.M.BASE', what: '描いてもらった原稿を取り込み、採用を決めます' },
 ];
@@ -50,7 +50,7 @@ export function FlowBar({ here, mine = here }: { here: number[]; /** このア�
     <section className={`flow-bar ${folded ? 'folded' : ''}`} aria-label="マンガづくりの工程">
       <button className="flow-head" onClick={() => fold(!folded)} aria-expanded={!folded}>
         <span>マンガづくりの工程</span>
-        <span className="flow-here">{folded ? `今ここ：${here.map((n) => `${n}. ${FLOW_STEPS[n - 1].name}`).join('・')}` : 'たたむ'}</span>
+        <span className="flow-here">{folded ? `今ここ：${here.map((n) => `${n}. ${FLOW_STEPS[n - 1].name}`).join(' と ')}` : 'たたむ'}</span>
       </button>
       {!folded && (
         <>

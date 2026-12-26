@@ -5,6 +5,7 @@
 import { aspectById, PAGE_WIDTH, SCHEMA_VERSION } from './constants';
 import { bbox, centroid, pointInPolygon, rectPoints } from './geometry';
 import { newId } from './ids';
+import { freezePageNos, hasPageNos } from './pageNo';
 import { layoutTemplate, templateById } from './templates';
 import { cropOf, figureCorners, figureVisibleCenter, localToPage, visibleBounds, type Crop, figJoints } from './figureModel';
 import { partBounds } from './partModel';
@@ -64,6 +65,7 @@ export function duplicatePage(doc: ProjectDoc, pageId: string): string | null {
   const page: Page = {
     ...deepCopy(src),
     id: newPageId,
+    no: undefined, // 番号は複製しない（すぐ後ろの番号になる）
     panelIds: [],
     layerOrder: [],
   };
@@ -115,6 +117,7 @@ export function duplicatePage(doc: ProjectDoc, pageId: string): string | null {
 export function deletePage(doc: ProjectDoc, pageId: string) {
   const page = doc.pages[pageId];
   if (!page) return;
+  if (hasPageNos(doc)) freezePageNos(doc); // ほかのページの番号を変えない（消した所は空く）
   for (const pid of page.panelIds) delete doc.panels[pid];
   for (const coll of [doc.figures, doc.bubbles, doc.parts] as Record<string, { pageId: string }>[]) {
     for (const [id, el] of Object.entries(coll)) if (el.pageId === pageId) delete coll[id];
@@ -127,8 +130,11 @@ export function movePage(doc: ProjectDoc, pageId: string, delta: number) {
   const i = doc.pageOrder.indexOf(pageId);
   const j = i + delta;
   if (i < 0 || j < 0 || j >= doc.pageOrder.length) return;
+  const numbered = hasPageNos(doc);
+  if (numbered) freezePageNos(doc);
   doc.pageOrder.splice(i, 1);
   doc.pageOrder.splice(j, 0, pageId);
+  if (numbered) freezePageNos(doc); // 番号は場所のほうに残る（1つ前へ動かすと、前のページの番号になる）
 }
 
 /** 比率変更：ページ寸法だけ変える。中身の位置・大きさは変えない（仕様4-1） */
@@ -685,7 +691,7 @@ export function deleteElement(doc: ProjectDoc, id: string) {
 
 // ---------- キャラクター（作品ごと） ----------
 
-function nextLabel(doc: ProjectDoc): string {
+export function nextLabel(doc: ProjectDoc): string {
   const used = new Set(doc.characters.map((c) => c.label));
   for (let i = 0; i < 26 * 27; i++) {
     const l = i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26));

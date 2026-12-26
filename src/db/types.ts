@@ -175,7 +175,7 @@ export interface TimelineEvent extends Base {
 /** 受信箱に届いたもの（AIの出力1件）。原文はそのまま残す。登録しても「検討中の案」になるだけ */
 export type InboxStatus = 'pending' | 'filed' | 'archived' | 'dismissed';
 export const INBOX_STATUS_LABEL: Record<InboxStatus, string> = { pending: '確認待ち', filed: '案として登録済み', archived: '資料として保管', dismissed: '片付け済み' };
-/** namedraft：画像ネームの下書き（設計メモ・1話分。MANGA BLOCKING用のファイルにして使う） */
+/** namedraft：コマ割りの下書き（設計メモ・話の全ページか1ページ分。前の呼び名は「画像ネームの下書き」。MANGA BLOCKING用のファイルにして使う） */
 /** namecheck：整合性チェック（テキストネーム・1話分）の結果。案にはせず、指摘ごとに採用・見送りを決めて反映する */
 /** imagecheck・artcheck：整合性チェック（②画像ネーム・③完成原稿）の結果。namecheck と同じ扱い */
 export type InboxKind = ProposalKind | 'other' | 'namedraft' | 'namecheck' | 'imagecheck' | 'artcheck';
@@ -266,6 +266,10 @@ export interface Memory extends Base {
   source?: { inboxId?: string; ai?: string; title?: string } | null;
 }
 
+/** 画面に出す namedraft の呼び名（0.65.0〜。内部の名前と保存の形は変えない） */
+export const NAMEDRAFT_LABEL = 'コマ割りの下書き（棒人間で編集できます）';
+export const NAMEDRAFT_SHORT = 'コマ割りの下書き';
+
 /** 制作依頼：AIに何を頼んだか。引き継ぎ資料を組み立て、送った文・参照した版を残す */
 export type RequestPurpose = TextKind | 'free' | 'check' | 'namedraft' | 'namecheck' | 'imagecheck' | 'artcheck';
 export const REQUEST_PURPOSE_LABEL: Record<RequestPurpose, string> = {
@@ -274,7 +278,7 @@ export const REQUEST_PURPOSE_LABEL: Record<RequestPurpose, string> = {
   imagename: '画像ネームのプロンプト',
   free: 'そのほか（相談など）',
   check: '整合性の確認',
-  namedraft: '画像ネームの下書き（1話分）',
+  namedraft: NAMEDRAFT_LABEL,
   namecheck: '整合性チェック（テキストネーム）',
   imagecheck: '整合性チェック（画像ネーム）',
   artcheck: '整合性チェック（完成原稿）',

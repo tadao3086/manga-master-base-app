@@ -498,9 +498,9 @@ for (const [label, width, height] of [
   const draftJson = readFileSync(new URL('./fixtures/name-draft-test-ep1.json', import.meta.url), 'utf8');
   await page.getByRole('button', { name: '振り分け窓口', exact: true }).click();
   await page.getByRole('button', { name: '貼り付けて取り込む' }).click();
-  await page.getByLabel('AIの出力').fill(`---\nworkId: ${wid.w}\nepisodeId: ${wid.e}\nkind: namedraft\nsourceAI: Claude\ntitle: 第1話の画像ネーム下書き\n---\n${draftJson}`);
+  await page.getByLabel('AIの出力').fill(`---\nworkId: ${wid.w}\nepisodeId: ${wid.e}\nkind: namedraft\nsourceAI: Claude\ntitle: 第1話のコマ割りの下書き\n---\n${draftJson}`);
   await page.locator('.modal').getByRole('button', { name: '取り込む', exact: true }).click();
-  const draftItem = page.locator('.inbox-item', { hasText: '第1話の画像ネーム下書き' });
+  const draftItem = page.locator('.inbox-item', { hasText: '第1話のコマ割りの下書き' });
   await draftItem.waitFor();
   ok((await draftItem.locator('.chip', { hasText: '送れます' }).count()) === 1, '下書き：振り分け窓口で「送れます」');
   ok((await draftItem.getByText('2ページ（1・2p）・コマ6・キャラ A＝ハル、B＝クラスメイト').count()) === 1, '下書き：ページ数・コマ数・キャラをひと目で');
@@ -509,10 +509,10 @@ for (const [label, width, height] of [
   await page.screenshot({ path: `${OUT}/${tag}-17b-namedraft.png`, fullPage: true });
   const [draftDl] = await Promise.all([page.waitForEvent('download'), draftItem.getByRole('button', { name: 'ファイルで保存' }).click()]);
   const saved = JSON.parse(readFileSync(await draftDl.path(), 'utf8'));
-  ok(saved.app === 'manga-name-tool' && saved.project.pageOrder.length === 2 && draftDl.suggestedFilename().endsWith('_画像ネーム下書き.json'), `下書き：MANGA BLOCKINGの作品ファイルを保存（${draftDl.suggestedFilename()}）`);
-  await page.getByText(/保存しました。MANGA BLOCKINGの/).waitFor();
+  ok(saved.app === 'manga-name-tool' && saved.project.pageOrder.length === 2 && draftDl.suggestedFilename().endsWith('_コマ割りの下書き.json'), `下書き：MANGA BLOCKINGの作品ファイルを保存（${draftDl.suggestedFilename()}）`);
+  await page.getByText(/保存しました。ホーム画面の「M.BLOCKING」/).waitFor();
   await page.getByRole('tab', { name: /資料/ }).click();
-  await page.locator('.inbox-item', { hasText: '第1話の画像ネーム下書き' }).getByRole('button', { name: 'ファイルで保存' }).waitFor();
+  await page.locator('.inbox-item', { hasText: '第1話のコマ割りの下書き' }).getByRole('button', { name: 'ファイルで保存' }).waitFor();
   ok(true, '下書き：保存したら「資料」に移り、もう一度保存もできる');
 
   // コピーした内容を1回で取り込む（ホームのボタン）・ショートカット（/inbox#add=本文）

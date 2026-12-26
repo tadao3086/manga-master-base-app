@@ -5,7 +5,7 @@ import { looksLikeRequestText } from '../lib/intake';
 import { fileAllReady, fileInboxItem, ingest, listInbox, setInboxStatus, setInboxTarget, trashInboxItem } from '../db/inbox';
 import { listWorks } from '../db/repo';
 import { db } from '../db/db';
-import { AI_LIST, INBOX_STATUS_LABEL, KIND_LABEL, type Episode, type InboxItem, type InboxKind, type InboxStatus, type Work } from '../db/types';
+import { AI_LIST, INBOX_STATUS_LABEL, KIND_LABEL, NAMEDRAFT_LABEL, type Episode, type InboxItem, type InboxKind, type InboxStatus, type Work } from '../db/types';
 import { makeTemplate, splitReason } from '../lib/intake';
 import { decisionCandidates, fileDecisionsFromInbox } from '../db/decisions';
 import { memoryFromInbox } from '../db/memories';
@@ -13,13 +13,13 @@ import { aiStatus, pullAiInbox } from '../db/aiLink';
 import { DECISION_LABEL, type DecisionStatus } from '../db/types';
 import { navigate } from '../lib/router';
 import { Card, Confirm, Modal, PagePicker, fmtDate, toast, useAsync } from '../components/ui';
-import { DraftError, checkDraft, draftToNameToolFile } from '../lib/nameDraft';
+import { DraftError, checkDraft, draftPages, draftTitle, draftToNameToolFile } from '../lib/nameDraft';
 import { saveFile } from '../lib/saveFile';
 import { isCheckKind } from '../lib/nameCheck';
 import { linkStatus, sendToBlocking } from '../db/blockingLink';
 import { LITE } from '../lib/mode';
 
-const KIND_NAME: Record<InboxKind, string> = { ...KIND_LABEL, other: 'メモ・議論（資料）', namedraft: '画像ネームの下書き（1話分）', namecheck: '整合性チェックの結果', imagecheck: '整合性チェック（画像ネーム）の結果', artcheck: '整合性チェック（完成原稿）の結果' };
+const KIND_NAME: Record<InboxKind, string> = { ...KIND_LABEL, other: 'メモ・議論（資料）', namedraft: NAMEDRAFT_LABEL, namecheck: '整合性チェックの結果', imagecheck: '整合性チェック（画像ネーム）の結果', artcheck: '整合性チェック（完成原稿）の結果' };
 type Tab = 'pending' | 'filed' | 'archived' | 'dismissed';
 
 function useTargets() {
@@ -245,10 +245,12 @@ export default function Inbox() {
                     setSending(it.id);
                     try {
                       const name = `${w.title} 第${ep.number}話`;
-                      const r = draftToNameToolFile(it.body, name);
-                      await sendToBlocking(name, { kind: 'name-project', workId: w.id, workTitle: w.title, episodeId: ep.id, episodeNumber: ep.number }, r.file);
+                      const pages = draftPages(it.body) ?? [];
+                      const origin = { workId: w.id, workTitle: w.title, episodeId: ep.id, episodeNumber: ep.number };
+                      const r = draftToNameToolFile(it.body, name, origin);
+                      await sendToBlocking(draftTitle(name, pages, ep.pageCount), { kind: 'name-project', ...origin, ...(pages.length === 1 ? { page: pages[0] } : {}) }, r.file);
                       if (it.status === 'pending') await setInboxStatus(it.id, 'archived');
-                      toast('MANGA BLOCKINGへ送りました。MANGA BLOCKINGを開くと「届いた下書き」に出ます（この下書きは「資料」に移しました）');
+                      toast('MANGA BLOCKINGへ送りました。ホーム画面の「M.BLOCKING」を開くと「届いた下書き」に出ます。開くと、同じ話の作品に足されます（この下書きは「資料」に移しました）');
                       reload();
                     } catch (e) {
                       toast(e instanceof DraftError ? `${e.message}\n${DRAFT_FIX}` : `送れませんでした（${(e as Error).message}）。${RETRY_FIX}`, 'error');
@@ -270,12 +272,12 @@ export default function Inbox() {
                     if (!ep || !w) return toast('振り分け先の話が見つかりません。この下書きの「振り分け先」を押して、作品と話を選び直してください。', 'error');
                     try {
                       const name = `${w.title} 第${ep.number}話`;
-                      const r = draftToNameToolFile(it.body, name);
-                      const fname = `${name}_画像ネーム下書き.json`.replace(/[\\/:*?"<>|\s]+/g, '_');
+                      const r = draftToNameToolFile(it.body, name, { workId: w.id, workTitle: w.title, episodeId: ep.id, episodeNumber: ep.number });
+                      const fname = `${draftTitle(name, draftPages(it.body) ?? [], ep.pageCount)}_コマ割りの下書き.json`.replace(/[\\/:*?"<>|\s]+/g, '_');
                       const how = await saveFile(new File([r.file], fname, { type: 'application/json' }));
                       if (how === 'cancelled') return;
                       if (it.status === 'pending') await setInboxStatus(it.id, 'archived');
-                      toast('保存しました。MANGA BLOCKINGの「読み込み」で開いてください（この下書きは「資料」に移しました）');
+                      toast('保存しました。ホーム画面の「M.BLOCKING」を開き、「読み込み」で選んでください。同じ話の作品に足されます（この下書きは「資料」に移しました）');
                       reload();
                     } catch (e) {
                       toast(e instanceof DraftError ? `${e.message}\n${DRAFT_FIX}` : `ファイルにできませんでした（${(e as Error).message}）。もう一度押してください。何度やってもだめなときは、アプリを開き直してください。`, 'error');
@@ -394,7 +396,7 @@ export default function Inbox() {
         </div>
         <p className="field-label">何のために使う？</p>
         <p className="muted small">
-          Claude や ChatGPT など、ほかのAIに作ってもらったストーリー・テキストネーム・画像ネームの下書きを、このアプリに入れるための入口です。入れたものは上の「確認待ち」に並び、作品・話・ページに振り分けて「検討中の案」として登録できます。登録しても正式版は変わらず、採用を決めるのはあなたです。
+          Claude や ChatGPT など、ほかのAIに作ってもらったストーリー・テキストネーム・コマ割りの下書き（棒人間で編集できます）を、このアプリに入れるための入口です。入れたものは上の「確認待ち」に並び、作品・話・ページに振り分けて「検討中の案」として登録できます。登録しても正式版は変わらず、採用を決めるのはあなたです。
         </p>
         <p className="field-label">使い方</p>
         <p className="muted small">
@@ -790,7 +792,7 @@ function ToMemoryModal({ item, works, onClose, onDone }: { item: InboxItem; work
   );
 }
 
-/** 画像ネームの下書き：何ページ・誰が出るかをひと目で */
+/** コマ割りの下書き：何ページ・誰が出るかをひと目で */
 function DraftSummary({ body }: { body: string }) {
   const { draft, problems } = useMemo(() => checkDraft(body), [body]);
   if (problems.length || !draft) return null;

@@ -44,10 +44,10 @@ export default function BlockingLinkPage() {
       <Card>
         <ol className="link-flow">
           <li>
-            <b>振り分け窓口</b>の画像ネームの下書きで「MANGA BLOCKINGへ送る」
+            <b>振り分け窓口</b>のコマ割りの下書き（棒人間で編集できます）で「MANGA BLOCKINGへ送る」。1ページずつでも送れる
           </li>
           <li>
-            <b>MANGA BLOCKING</b>を開くと「届いた下書き」が出る。押せばそのまま開ける
+            <b>MANGA BLOCKING</b>を開くと「届いた下書き」が出る。押すと開き、同じ話の作品があれば正しいページ番号で足される
           </li>
           <li>
             仕上がったら、MANGA BLOCKINGの書き出し画面で「MANGA MASTER BASEへ送る」。<b>話の画面</b>に「届きました」と出るので、見て取り込む
@@ -174,7 +174,7 @@ export default function BlockingLinkPage() {
 
           <Card title={`MANGA BLOCKINGがまだ受け取っていないもの（${s.waiting.length}）`}>
             {s.waiting.length === 0 ? (
-              <p className="muted small">ありません。振り分け窓口の画像ネームの下書きから送れます。</p>
+              <p className="muted small">ありません。振り分け窓口のコマ割りの下書きから送れます。</p>
             ) : (
               <ul className="list">
                 {s.waiting.map((it) => (

@@ -63,7 +63,7 @@ const KIND_ALIAS: [RegExp, InboxKind][] = [
   [/^(textname|text[\s_-]?name|テキストネーム|ネーム)$/i, 'textname'],
   [/^(imagename|image[\s_-]?name|画像ネーム|画像生成|プロンプト|画像プロンプト)$/i, 'imagename'],
   [/^(other|memo|メモ|議論|資料|その他)$/i, 'other'],
-  [/^(namedraft|name[\s_-]?draft|画像ネームの下書き|ネームの下書き|下書き)$/i, 'namedraft'],
+  [/^(namedraft|name[\s_-]?draft|画像ネームの下書き(?:（1話分）)?|コマ割りの下書き(?:（棒人間で編集できます）)?|ネームの下書き|下書き)$/i, 'namedraft'],
   [/^(namecheck|name[\s_-]?check|整合性チェック|整合性チェック[（(]テキストネーム[)）])$/i, 'namecheck'],
   [/^(imagecheck|image[\s_-]?check|整合性チェック[（(]画像ネーム[)）])$/i, 'imagecheck'],
   [/^(artcheck|art[\s_-]?check|整合性チェック[（(]完成原稿[)）])$/i, 'artcheck'],
@@ -292,6 +292,11 @@ export function resolveTarget(declared: Record<string, string>, works: TargetWor
     if (page === null) problems.push(declared.page ? `ページ「${declared.page}」が数として読めません` : 'ページが書かれていません');
     else if (ep && (page < 1 || page > ep.pageCount)) problems.push(`${page}ページは、この話（全${ep.pageCount}ページ）にありません`);
   }
+  if (kind === 'namedraft') {
+    // コマ割りの下書きは、話の全ページ分ならページなし。書かれていれば「どのページだけか」の目印にする（どのページかは中身で決まる）
+    const n = toNumber(declared.page);
+    if (n !== null && n >= 1 && (!ep || n <= ep.pageCount)) page = n;
+  }
   return { workId: work?.id, episodeId: ep?.id, page, kind, how, problems };
 }
 
@@ -316,7 +321,7 @@ export function makeTemplate(t: {
   lines.push('sourceAI: （あなたのAIの名前。例：ChatGPT）', '---', '（ここに本文）');
   return [
     t.kind === 'namedraft'
-      ? '【返し方のお願い】回答の先頭に、次の --- から --- までの見出しをそのまま付けてください（sourceAI だけあなたの名前に書き換えてください）。本文には、全ページ分をまとめた設計メモの JSON だけを入れてください。'
+      ? `【返し方のお願い】回答の先頭に、次の --- から --- までの見出しをそのまま付けてください（sourceAI だけあなたの名前に書き換えてください）。本文には、${t.page ? `${t.page}ページ目だけの` : '作ったページを全部まとめた'}設計メモの JSON だけを入れてください。`
       : t.kind === 'namecheck' || t.kind === 'imagecheck' || t.kind === 'artcheck'
         ? '【返し方のお願い】回答の先頭に、次の --- から --- までの見出しをそのまま付けてください（sourceAI だけあなたの名前に書き換えてください）。本文には、上の「返事の本文の形」のとおりに指摘だけを書いてください（直したテキストネームや画像ネームの全文は書かない）。'
         : '【返し方のお願い】回答の先頭に、次の --- から --- までの見出しをそのまま付けてください（sourceAI だけあなたの名前に書き換えてください）。複数ページ分を返すときは、ページごとに見出しを付けて続けてください。',

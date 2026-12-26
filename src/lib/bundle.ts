@@ -9,7 +9,7 @@ import { outfitGuide } from './cbFields';
 import { enshutsuDraftMap, enshutsuGuide } from './enshutsu';
 import { pageAimGuide } from './komaRules';
 
-/** 視線の書き方（0.58.0）。テキストネーム・整合性チェック・画像ネームの下書きの依頼に入る */
+/** 視線の書き方（0.58.0）。テキストネーム・整合性チェック・コマ割りの下書きの依頼に入る */
 export function gazeGuide(hasCast = true): string {
   return [
     '## 視線の書き方（テキストネーム）',
@@ -127,7 +127,11 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
     push(`${page}ページの画像ネームのプロンプト（いまの正式版）`, officialOf(ep, 'imagename', page), 'current');
   } else if (r.purpose === 'namedraft') {
     push(`第${ep!.number}話のストーリー`, officialOf(ep, 'story', null));
-    for (let p = 1; p <= ep!.pageCount; p++) push(`${p}ページのテキストネーム`, officialOf(ep, 'textname', p));
+    if (page) {
+      // 1ページだけ：前のページは、服装や場所の続きを合わせるために見せる
+      if (page > 1) push(`${page - 1}ページ（前のページ）のテキストネーム`, officialOf(ep, 'textname', page - 1));
+      push(`${page}ページのテキストネーム`, officialOf(ep, 'textname', page));
+    } else for (let p = 1; p <= ep!.pageCount; p++) push(`${p}ページのテキストネーム`, officialOf(ep, 'textname', p));
   } else if (r.purpose === 'namecheck') {
     if (prevEp) push(`前の話（第${prevEp.number}話）のストーリー`, officialOf(prevEp, 'story', null));
     push(`第${ep!.number}話のストーリー`, officialOf(ep, 'story', null));
@@ -192,11 +196,11 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
   const pick = (s: DecisionStatus) => decs.filter((x) => x.status === s).map((x) => ({ text: x.text, reason: x.reason }));
 
   const kind = r.purpose === 'free' || r.purpose === 'check' ? 'other' : r.purpose;
-  const missing = (r.purpose === 'namedraft' || r.purpose === 'namecheck') && ep ? Array.from({ length: ep.pageCount }, (_, i) => i + 1).filter((p) => !officialOf(ep, 'textname', p)) : [];
+  const missing = (r.purpose === 'namedraft' || r.purpose === 'namecheck') && ep ? (r.purpose === 'namedraft' && page ? [page] : Array.from({ length: ep.pageCount }, (_, i) => i + 1)).filter((p) => !officialOf(ep, 'textname', p)) : [];
   // ②③：テキストネームも画像ネームのプロンプトもないページ
   const missingBoth =
     (r.purpose === 'imagecheck' || r.purpose === 'artcheck') && ep ? Array.from({ length: ep.pageCount }, (_, i) => i + 1).filter((p) => !officialOf(ep, 'textname', p) && !officialOf(ep, 'imagename', p)) : [];
-  const pg = kind === 'textname' || kind === 'imagename' ? page : null;
+  const pg = kind === 'textname' || kind === 'imagename' || kind === 'namedraft' ? page : null;
   const replyTemplate =
     reply === 'template'
       ? makeTemplate({ workId: b.work.id, workTitle: b.work.title, episodeId: ep?.id, episodeNumber: ep?.number, page: pg, kind, requestId: r.id, baseVersionId: base?.id ?? null })
@@ -236,9 +240,11 @@ export function composeHandoff(b: WorkBundle, r: HandoffRequest, reply: 'templat
       );
     if (r.purpose === 'namedraft')
       return join(
-        draftGuide(),
+        draftGuide(page),
         enshutsuDraftMap(),
-        '- 各ページの正式版テキストネームに書かれたコマ割り・人物・セリフ（話者）に合わせ、全ページ分を1つの設計メモにまとめる。page はテキストネームのページ番号。',
+        page
+          ? `- ${page}ページの正式版テキストネームに書かれたコマ割り・人物・セリフ（話者）に合わせる。前のページのテキストネームは、服装・場所・時間の続きを合わせるために見るだけで、設計メモには入れない。`
+          : '- 各ページの正式版テキストネームに書かれたコマ割り・人物・セリフ（話者）に合わせ、正式版テキストネームがあるページを全部、1つの設計メモにまとめる。page はテキストネームのページ番号（抜けているページがあっても、番号を詰めない）。',
         hasCast
           ? '- characters の id は A・B…（登場キャラごとに1つ）。name は登場キャラの名前、look はいつもの目印（登場キャラの「作画時に必ず維持する特徴」）。服は look に入れない。「登場キャラ」にいない人物がテキストネームに出てくるときは、その人物も同じように1つ足す。'
           : '- characters の id は A・B…（テキストネームに出てくる人物ごとに1つ）。name はその人物の名前、look はテキストネームに書かれた見た目の特徴（書かれていなければ look を省く）。服は look に入れない。',

@@ -174,7 +174,7 @@ await t('本人：受信箱を受け取り、取り込んだら消す', async ()
 await t('MCP：画像ネームの下書き（1話分の設計メモ）を頼む・出す。形が正しくなければ直すところを返す', async () => {
   const h = await call(tokenA, 'get_handoff', { workId: 'work_a', purpose: 'namedraft', episodeNumber: 1 });
   assert.ok(!h.isError, h.text);
-  assert.ok(h.text.includes('画像ネームの下書き（1話分）') && h.text.includes('画像ネームの設計メモの書き方') && h.text.includes('desk-work（机で作業する）'));
+  assert.ok(h.text.includes('コマ割りの下書き（棒人間で編集できます）') && h.text.includes('画像ネームの設計メモの書き方') && h.text.includes('desk-work（机で作業する）'));
   assert.ok(h.text.includes('kind: namedraft') && h.text.includes('1・2・3ページは正式版のテキストネームがありません'));
   assert.ok((await call(tokenA, 'get_handoff', { workId: 'work_a', purpose: 'namedraft' })).isError, '話の指定がいる');
   const good = { format: 'mmb-name-draft', version: 1, characters: [{ id: 'A', name: '架空の主人公' }], pages: [{ page: 1, rows: [{ panels: [{ figures: [{ who: 'A', x: 0.5, y: 0.6, pose: 'stand' }], bubbles: [{ who: 'A', x: 0.8, y: 0.2 }] }] }] }] };
@@ -184,9 +184,17 @@ await t('MCP：画像ネームの下書き（1話分の設計メモ）を頼む�
   assert.ok(bad2.isError && bad2.text.includes('全3ページ'), bad2.text);
   assert.ok((await call(tokenA, 'submit_proposal', { workId: 'work_a', kind: 'namedraft', content: JSON.stringify(good) })).isError, '話の指定がいる');
   const ok = await call(tokenA, 'submit_proposal', { workId: 'work_a', kind: 'namedraft', episodeNumber: 1, title: '第1話の下書き', content: JSON.stringify(good) });
-  assert.ok(!ok.isError && ok.text.includes('画像ネームの下書き'), ok.text);
+  assert.ok(!ok.isError && ok.text.includes('コマ割りの下書き'), ok.text);
   const row = db.raw.prepare("SELECT kind, episode_id, page FROM ai_inbox WHERE kind = 'namedraft'").get() as any;
   assert.deepEqual({ ...row }, { kind: 'namedraft', episode_id: 'work_a_ep1', page: null });
+  // 1ページだけ（0.65.0）：採用していないページは頼めない。出すときは、中身の番号を指定のページにそろえる
+  const none = await call(tokenA, 'get_handoff', { workId: 'work_a', purpose: 'namedraft', episodeNumber: 1, page: 2 });
+  assert.ok(none.isError && none.text.includes('2ページは、正式版のテキストネームがまだありません'), none.text);
+  const one = await call(tokenA, 'submit_proposal', { workId: 'work_a', kind: 'namedraft', episodeNumber: 1, page: 2, content: JSON.stringify(good) });
+  assert.ok(!one.isError && one.text.includes('2ページ'), one.text);
+  const r2 = db.raw.prepare("SELECT page, body FROM ai_inbox WHERE kind = 'namedraft' AND page IS NOT NULL").get() as any;
+  assert.equal(r2.page, 2);
+  assert.equal(JSON.parse(r2.body).pages[0].page, 2);
 });
 
 await t('整合性チェック（namecheck）：1話分の依頼文を読み、結果を受信箱に出せる', async () => {

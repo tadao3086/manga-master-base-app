@@ -48,7 +48,7 @@ export const createLinkCode = (name: string, app: 'blocking' | 'cb' = 'blocking'
 export const revokeLinkCode = (id: string) => call(`/api/link/codes/${encodeURIComponent(id)}/revoke`, { method: 'POST' });
 export const removeLinkItem = (id: string) => call(`/api/link/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
-/** 画像ネームの下書き（MANGA BLOCKING の作品ファイル）を受け渡し箱に入れる */
+/** コマ割りの下書き（MANGA BLOCKING の作品ファイル）を受け渡し箱に入れる */
 export async function sendToBlocking(title: string, meta: LinkItem['meta'], file: string): Promise<void> {
   await call('/api/link/send', { method: 'POST', body: JSON.stringify({ title, meta, body: file }) });
 }

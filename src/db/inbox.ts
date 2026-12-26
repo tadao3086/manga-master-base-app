@@ -3,10 +3,10 @@
 import { db, newId, now } from './db';
 import type { Episode, InboxItem, InboxKind, ProductionRequest, Proposal, TrashItem, Work } from './types';
 import { looksLikeRequestText, parseIncoming, resolveTarget, type Target } from '../lib/intake';
-import { checkDraft } from '../lib/nameDraft';
+import { checkDraft, draftForPage } from '../lib/nameDraft';
 import { STAGE_NAME, STAGE_OF, isCheckKind, parseFindings, type CheckKind } from '../lib/nameCheck';
 
-/** 画像ネームの下書き（設計メモ）は、中身の形もここで確かめておく */
+/** コマ割りの下書き（設計メモ）は、中身の形もここで確かめておく */
 function draftProblems(kind: InboxKind | null, body: string): string[] {
   if (kind !== 'namedraft' || !body.trim()) return [];
   return checkDraft(body).problems.map((x) => `設計メモ：${x}`);
@@ -30,7 +30,7 @@ function requestTarget(r: ProductionRequest): Record<string, string> {
   const kind = r.purpose === 'free' || r.purpose === 'check' ? 'other' : r.purpose;
   const out: Record<string, string> = { workId: r.workId, kind, work: '', episode: '' };
   if (r.episodeId) out.episodeId = r.episodeId;
-  out.page = kind === 'textname' || kind === 'imagename' ? String(r.page ?? '') : '';
+  out.page = kind === 'textname' || kind === 'imagename' || kind === 'namedraft' ? String(r.page ?? '') : '';
   return out;
 }
 
@@ -47,13 +47,16 @@ export async function ingest(text: string, opts: { fileName?: string | null; ai?
     const req = p.declared.requestId ? requests.find((r) => r.id === p.declared.requestId) : undefined;
     const fromReq = req ? requestTarget(req) : null;
     const t = resolveTarget(fromReq ? { ...p.declared, ...fromReq } : p.declared, works, episodes);
+    // 「3ページ目だけ」と頼んだ下書きは、返事の番号がちがっていても頼んだページにそろえる（原文は raw に残る）
+    const one = t.kind === 'namedraft' && req?.purpose === 'namedraft' && req.page ? draftForPage(p.body, req.page) : { body: p.body };
+    const body = one.body;
     const firstLine = p.body.split('\n').find((l) => l.trim())?.trim().replace(/^#+\s*/, '') ?? '';
     const checkTitle = isCheckKind(t.kind) ? nameCheckTitle(episodes.find((e) => e.id === t.episodeId)?.number ?? null, p.body, t.kind) : '';
     return {
       id: newId('inbox'),
       origin: 'inbox',
       raw: p.raw,
-      body: p.body,
+      body,
       fileName: opts.fileName ?? null,
       sourceAi: p.declared.ai && !/^（/.test(p.declared.ai) ? p.declared.ai : opts.ai?.trim() || '不明',
       title: checkTitle || p.declared.title || firstLine.slice(0, 40) || '（本文なし）',
@@ -62,7 +65,7 @@ export async function ingest(text: string, opts: { fileName?: string | null; ai?
       page: t.page,
       kind: t.kind,
       how: t.how,
-      problems: [...t.problems, ...(p.body.trim() ? [] : ['本文がありません']), ...draftProblems(t.kind, p.body)],
+      problems: [...t.problems, ...(p.body.trim() ? [] : ['本文がありません']), ...(one.problem ? [`設計メモ：${one.problem}`] : []), ...draftProblems(t.kind, body)],
       declared: p.declared,
       decisions: p.decisions,
       openQuestions: p.openQuestions,
@@ -132,7 +135,7 @@ export async function fileInboxItem(id: string): Promise<InboxItem> {
   if (pre.problems.length) throw new Error('確認が必要な点が残っています。この案の「振り分け先」を押して、作品・話・ページ・種類を選んでから登録してください。');
   if (!pre.episodeId || !pre.kind || pre.kind === 'other') throw new Error('振り分け先が決まっていません。この案の「振り分け先」を押して、作品・話・種類を選んでください。');
   if (isCheckKind(pre.kind)) throw new Error('整合性チェックの結果は案にはしません。「結果を見る」から、指摘ごとに採用・見送りを決めてください。');
-  if (pre.kind === 'namedraft') throw new Error('画像ネームの下書きは案にはしません。振り分け窓口の「MANGA BLOCKINGへ送る」（または「ファイルで保存」）から使ってください。');
+  if (pre.kind === 'namedraft') throw new Error('コマ割りの下書きは案にはしません。振り分け窓口の「MANGA BLOCKINGへ送る」（または「ファイルで保存」）から使ってください。');
   const kind = pre.kind;
   const page = kind === 'story' ? null : pre.page;
   if (kind !== 'story' && page === null) throw new Error('ページが決まっていません。この案の「振り分け先」を押して、ページを選んでください。');

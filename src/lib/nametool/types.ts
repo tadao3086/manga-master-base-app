@@ -30,6 +30,19 @@ export interface Page {
   panelIds: string[];
   /** 人物・吹き出し・部位素材の重なり順（先が奥）。第2段階で本格利用 */
   layerOrder: string[];
+  /**
+   * 話の中のページ番号（1.42.0〜、任意）。MANGA MASTER BASE の下書きから入る。
+   * 1ページずつ届くと「1・3ページだけある」ことがあるので、並び順とは別に持つ。無ければ並び順（読むときは core/pageNo.ts を使う）
+   */
+  no?: number;
+}
+
+/** MANGA MASTER BASE のどの作品・話から来たか */
+export interface MmbOrigin {
+  workId?: string;
+  workTitle?: string;
+  episodeId?: string;
+  episodeNumber?: number;
 }
 
 export interface Panel {
@@ -209,6 +222,8 @@ export interface ProjectDoc {
   parts: Record<string, PartCloseup>;
   /** アプリに入っているサンプル作品の印（ホームの「サンプルをまとめて消す」で消える） */
   isSample?: boolean;
+  /** MANGA MASTER BASE の話から来た作品の印（1.42.0〜、任意）。alt＝同じページの「別の案」として分けた作品（あとから届くページは足さない） */
+  mmb?: MmbOrigin & { alt?: true };
 }
 
 export interface ProjectSummary {

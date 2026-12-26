@@ -15,7 +15,9 @@ import { ArrivedForEpisode, pagesLabel, useArrivals } from '../components/Arriva
 import { clearArrived, loadArrived, targetOf, type ArrivedGroup } from '../db/blockingLink';
 import AiSyncBar from '../components/AiSyncBar';
 import NameCheckCard from '../components/NameCheckCard';
-import { NextStepCard, progressOf } from '../components/NextStep';
+import { ComaWariButton } from '../components/ComaWari';
+import { FlowBar } from '../components/FlowBar';
+import { NextStepCard, flowHere, hasTextname, progressOf } from '../components/NextStep';
 
 export default function EpisodeView({ id }: { id: string }) {
   const { data, error, reload } = useAsync(async () => {
@@ -88,6 +90,8 @@ export default function EpisodeView({ id }: { id: string }) {
         </div>
       </div>
 
+      <FlowBar here={flowHere(prog, ep, proposals)} mine={[2, 5]} />
+
       <ArrivedForEpisode episodeId={ep.id} groups={arrivals.groups} onOpen={setArrived} />
 
       <NextStepCard
@@ -126,7 +130,8 @@ export default function EpisodeView({ id }: { id: string }) {
           </Card>
           <NameCheckCard ep={ep} />
           <Card title="ページごとのネームと完成原稿">
-            <p className="flow-origin">画像ネームのコマ割り・人物・吹き出しは、ホーム画面の「M.BLOCKING」で作ります（流れの ③）。できたら下のボタンで取り込みます。</p>
+            <p className="flow-origin">テキストネームを採用したページから、1ページずつでもコマ割り（工程の3）に進めます。コマ・棒人間・吹き出しは、ホーム画面の「M.BLOCKING」で動かします。できたら下のボタンで取り込みます。</p>
+            {pages.some((pg) => hasTextname(ep, pg)) && <ComaWariButton ep={ep} page={null} className="btn small wide coma-all" label="採用済みのページをまとめてコマ割り" />}
             <button className="btn small wide import-btn" onClick={() => setImporting(true)}>
               📥 MANGA BLOCKINGから画像ネームを取り込む
             </button>
@@ -142,6 +147,7 @@ export default function EpisodeView({ id }: { id: string }) {
                       </button>
                     ))}
                   </span>
+                  {hasTextname(ep, pg) && <ComaWariButton ep={ep} page={pg} className={prog.ready.includes(pg) ? 'btn small coma-btn on' : 'btn small coma-btn'} />}
                 </li>
               ))}
             </ul>
